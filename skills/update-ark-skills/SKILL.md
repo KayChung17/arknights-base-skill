@@ -45,6 +45,21 @@ python scripts/import_owned_skill_table.py \
 - 可确定的直接效率、仓库和心情字段。
 - 机制标签、来源行和变体组。
 
+## 国服游戏数据增补
+
+使用 [ArknightsGameData](https://github.com/Kengxxiao/ArknightsGameData) 的同一提交下 `zh_CN/gamedata/excel/building_data.json` 与 `character_table.json`。在更新前查询该路径的最新提交，保存提交 SHA 和获取日期。
+
+```bash
+python scripts/import_game_data.py \
+  --building building_data.json --characters character_table.json \
+  --existing ../ark-base-schedule/assets/operator-skills.json \
+  --version-metadata ../ark-base-schedule/assets/data-version.json \
+  --source-ref COMMIT_SHA --retrieved-at YYYY-MM-DD \
+  --data-version YYYY-MM-DD-gamedata-vN --report import-report.json
+```
+
+该入口只追加缺失干员，保留已有记录。`buffChar` 中的槽位决定 `variant_group`，每条 `cond` 决定精英化和等级；这能正确表达改名升级与不同技能同时解锁。新增条件技能需要复用已实现公式或增加计算逻辑；未实现的效果会列入报告。回收站的直接材料转化效率和心情消耗已接入计算器，更新规则时同步核对 `recycle-data.json` 的等级、投入时长与来源。更新后审阅报告并运行发布前检查。
+
 ## 通用文本解析
 
 ```bash

@@ -32,6 +32,7 @@ def plan_dormitories(
     ambience: list[float] | None = None,
     max_morale: float = 24.0,
     support_weights: dict[str, float] | None = None,
+    fixed_occupants: dict[tuple[str, str], set[str]] | None = None,
 ) -> dict[str, Any]:
     """Assign active off-duty operators to beds and verify the fixed daily cycle."""
     dorms = list(dormitories or [])
@@ -43,11 +44,12 @@ def plan_dormitories(
         for index, level in enumerate(levels)
     ]
     support_weights = {str(name): float(value) for name, value in (support_weights or {}).items() if float(value) > 0}
+    fixed_occupants = fixed_occupants or {}
     active_workers = {
         name for name, states in work_states.items()
         if any(states)
     }
-    active = sorted(active_workers | set(support_weights))
+    active = sorted(active_workers | set(support_weights) | {name for names in fixed_occupants.values() for name in names})
     consumption = {
         name: sum(
             float(rate) * float(segment.hours)
@@ -74,7 +76,7 @@ def plan_dormitories(
             for dorm_index in range(len(dorms)):
                 variables.append((name, segment_index, dorm_index))
 
-    if active and (not dorms or not variables):
+    if active and (not dorms or not variables) and any(value > 1e-6 for value in consumption.values()):
         return {
             "enabled": True,
             "feasible": False,
@@ -126,15 +128,22 @@ def plan_dormitories(
         + dorm_index * 1e-5
         for name, segment_index, dorm_index in variables
     ])
-    constraint = LinearConstraint(np.vstack(rows), np.array(lower), np.array(upper))
-    result = milp(
-        objective,
-        integrality=np.ones(len(variables)),
-        bounds=Bounds(np.zeros(len(variables)), np.ones(len(variables))),
-        constraints=constraint,
-        options={"presolve": True},
-    )
-    if result.x is None:
+    minimum = np.array([
+        float(name in fixed_occupants.get((segments[segment_index].segment_id, str(dorms[dorm_index].get("room_id") or f"dormitory_{dorm_index + 1}")), set()))
+        for name, segment_index, dorm_index in variables
+    ])
+    vector = np.zeros(0)
+    if variables:
+        constraint = LinearConstraint(np.vstack(rows), np.array(lower), np.array(upper))
+        result = milp(
+            objective,
+            integrality=np.ones(len(variables)),
+            bounds=Bounds(minimum, np.ones(len(variables))),
+            constraints=constraint,
+            options={"presolve": True},
+        )
+        vector = result.x
+    if vector is None:
         return {
             "enabled": True,
             "feasible": False,
@@ -148,7 +157,7 @@ def plan_dormitories(
         }
 
     selected = {
-        record for record, value in zip(variables, result.x)
+        record for record, value in zip(variables, vector)
         if value >= 0.5
     }
     assignments: list[dict[str, Any]] = []

@@ -23,7 +23,7 @@ from timeline_utils import (
 )
 
 MAIN_FACILITIES = {"trading_post", "factory", "power_plant", "control_center"}
-CALCULATED_FACILITIES = MAIN_FACILITIES
+CALCULATED_FACILITIES = MAIN_FACILITIES | {"recycle_station"}
 
 
 def _normalize_occupants(raw: Any) -> list[dict[str, Any]]:
@@ -222,7 +222,7 @@ def validate_schedule(schedule: dict[str, Any]) -> dict[str, Any]:
             product_info = mechanics["products"].get(product)
             if not product_info:
                 warnings.append(f"[{segment_name}] {room_id}: 未知产品 {product}")
-            elif product_info["facility"] != facility:
+            elif product != "support_presence" and product_info["facility"] != facility:
                 errors.append(f"[{segment_name}] {room_id}: 产品 {product} 不属于设施 {facility}")
 
             for op in occupants:

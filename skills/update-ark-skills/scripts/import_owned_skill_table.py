@@ -34,6 +34,7 @@ FACILITY_ALIASES = {
     "会客室": "reception_room",
     "训练室": "training_room",
     "加工站": "workshop",
+    "回收站": "recycle_station",
 }
 
 HEADER_RE = re.compile(r"^【(.+?)】星级(\d+)\s+Lv(\d+)\s+E([012])$")
@@ -45,6 +46,9 @@ MORALE_DELTA_RE = re.compile(r"心情每小时消耗([+-])([0-9]+(?:\.[0-9]+)?)"
 # Group membership needed by structured room-local/global rules. The list is
 # intentionally explicit and can be expanded without changing the importer.
 EXTRA_GROUPS = {
+    # Persona 3 collaboration members. 嘉辛塔 is a Rim Billiton operator;
+    # the other four belong to S.E.E.S. and are counted by Makoto's factory skill.
+    "sees": {"结城理", "埃癸斯", "岳羽由加莉", "虎狼丸"},
     "elite_operator": {"电弧", "煌", "机械师", "逻各斯", "迷迭香", "真言", "烛煌"},
     "laterano": {
         "新约能天使", "蕾缪安", "安比尔", "能天使", "菲亚梅塔", "莫斯提马",
@@ -79,6 +83,15 @@ EXTRA_GROUPS = {
 }
 
 KNOWN_TAGS: dict[tuple[str, str], list[str]] = {
+    ("冻河", "“无用的人脉”"): ["trade_per_other_worker_15"],
+    ("冻河", "“真有用？”"): ["trade_per_other_worker_20"],
+    ("嘉辛塔", "千金的眼光"): ["time_dependent_probability", "tailoring_alpha_empirical"],
+    ("结城理", "领袖魅力"): ["all_factory_bonus_2"],
+    ("结城理", "社群的意义"): ["factory_per_sees_member_5_cap_4"],
+    ("埃癸斯", "机械工学"): ["power_with_makoto_factory_5"],
+    ("埃癸斯", "跨领域交流"): ["aigis_with_kormaru_reception"],
+    ("虎狼丸", "毛茸茸的抚慰"): ["dorm_all_morale_recovery_0.1"],
+    ("虎狼丸", "虎狼丸的报恩"): ["kormaru_reception_exchange_30"],
     ("真言", "精英小队"): ["trade_per_elite_operator_facility_2_cap_20"],
     ("巫恋", "低语"): ["shamare_whisper_per_other_worker_45", "room_morale_cost_plus_0.25"],
     ("龙舌兰", "投资·α"): ["tequila_investment_order"],
@@ -205,9 +218,17 @@ KNOWN_BASE_BONUS_OVERRIDES: dict[tuple[str, str], float] = {
     ("深律", "心声图绘"): 0.0,
     ("鸿雪", "际崖居民"): 0.0,
     ("耶拉", "耶拉冈德"): 0.0,
+    # The 30% value applies while clue exchange is in progress, not to the
+    # room's continuous clue-search rate.
+    ("虎狼丸", "虎狼丸的报恩"): 0.0,
 }
 
 KNOWN_EFFECTS: dict[tuple[str, str], list[dict[str, Any]]] = {
+    ("结城理", "领袖魅力"): [{
+        "effect_key": "global_factory_productivity_pct",
+        "stacking": "max",
+        "value_pct": 2.0,
+    }],
     ("Mon3tr", "最高权限"): [{
         "effect_key": "global_factory_productivity_pct",
         "stacking": "max",
@@ -312,7 +333,7 @@ def unlock_requirement(text: str) -> tuple[int, int]:
 
 def products_for(facility: str, description: str, name: str, skill_name: str) -> list[str]:
     if facility == "trading_post":
-        if name in {"但书", "龙舌兰", "可露希尔", "U-Official"}:
+        if name in {"但书", "龙舌兰", "可露希尔", "U-Official", "嘉辛塔"}:
             return ["lmd_order"]
         return ["lmd_order", "orundum_order"]
     if facility == "factory":
@@ -350,9 +371,11 @@ def first_direct_percent(description: str, facility: str) -> float:
             r"生产力\+([0-9.]+)%",
         ]
     elif facility == "power_plant":
-        patterns = [r"无人机充能速度\+([0-9.]+)%"]
+        patterns = [r"无人机(?:每小时)?充能速度\+([0-9.]+)%"]
     elif facility == "office":
         patterns = [r"人脉资源的联络速度\+([0-9.]+)%", r"联络速度\+([0-9.]+)%"]
+    elif facility == "recycle_station":
+        patterns = [r"进驻回收站时，材料转化效率\+([0-9.]+)%"]
     elif facility == "reception_room":
         patterns = [r"线索搜集速度提升([0-9.]+)%"]
     else:
@@ -530,11 +553,22 @@ def merge_existing(
     existing_path: Path | None,
     *,
     retain_existing_only: bool = True,
+    append_only: bool = False,
 ) -> list[dict[str, Any]]:
     by_name = {item["name"]: item for item in parsed}
     if not existing_path or not existing_path.exists():
         return sorted(by_name.values(), key=lambda item: item["name"])
     existing = json.loads(existing_path.read_text(encoding="utf-8"))
+    if append_only:
+        # An append-only import is used for web supplements: existing operator
+        # records, including hand-authored overlays, remain byte-for-byte
+        # represented in the merged object and only new names are admitted.
+        existing_names = {str(item.get("name") or "") for item in existing.get("operators", [])}
+        by_name = {
+            name: item for name, item in by_name.items()
+            if name not in existing_names
+        }
+        retain_existing_only = True
     for old in existing.get("operators", []):
         target = by_name.get(old["name"])
         if target is None:
@@ -614,6 +648,10 @@ def main() -> int:
     parser.add_argument("--existing")
     parser.add_argument("--data-version", required=True)
     parser.add_argument("--warnings-output")
+    parser.add_argument(
+        "--append-only", action="store_true",
+        help="仅把输入中缺失于现有资产的干员追加到现有数据",
+    )
     args = parser.parse_args()
 
     source_operators, warnings = parse_table(Path(args.input))
@@ -624,7 +662,8 @@ def main() -> int:
     operators = merge_existing(
         source_operators,
         Path(args.existing) if args.existing else None,
-        retain_existing_only=not full_delimited_source,
+        retain_existing_only=args.append_only or not full_delimited_source,
+        append_only=args.append_only,
     )
     payload = {
         "schema_version": 1,

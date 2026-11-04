@@ -8,7 +8,13 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
-from export_schedule_template import export_schedule, validate_exported_schedule, validate_schedule_matches_result
+from export_schedule_template import (
+    convert_schedule_to_maa,
+    export_schedule,
+    validate_exported_schedule,
+    validate_maa_schedule,
+    validate_schedule_matches_result,
+)
 
 
 class ExportScheduleTemplateTests(unittest.TestCase):
@@ -103,6 +109,16 @@ class ExportScheduleTemplateTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "多个无人机目标"):
             export_schedule(result)
+
+    def test_formal_schedule_can_be_projected_to_maa_shape(self):
+        formal = export_schedule(self._result_with_right_side())
+        maa = convert_schedule_to_maa(formal)
+        self.assertEqual(set(maa), {"description", "planTimes", "plans", "title"})
+        self.assertNotIn("scheduleType", maa)
+        self.assertNotIn("author", maa)
+        self.assertNotIn("id", maa)
+        self.assertNotIn("description_post", maa["plans"][0])
+        self.assertEqual(validate_maa_schedule(maa), [])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,113 @@
+{
+  "source_url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+  "retrieved_at": "2026-11-04",
+  "added_operators": [
+    "克莱门莎",
+    "德·托莱多",
+    "旅骨",
+    "塔露拉",
+    "冻河",
+    "国度",
+    "奥尔佳",
+    "镜匠",
+    "行铃"
+  ],
+  "unmodeled_skills": [
+    {
+      "operator": "克莱门莎",
+      "skill_name": "合作原则",
+      "facility": "reception_room",
+      "model_status": "description_only"
+    },
+    {
+      "operator": "德·托莱多",
+      "skill_name": "忠实拥趸",
+      "facility": "dormitory",
+      "model_status": "description_only"
+    },
+    {
+      "operator": "旅骨",
+      "skill_name": "拾荒者",
+      "facility": "recycle_station",
+      "model_status": "unsupported"
+    },
+    {
+      "operator": "旅骨",
+      "skill_name": "捡海人",
+      "facility": "recycle_station",
+      "model_status": "unsupported"
+    },
+    {
+      "operator": "旅骨",
+      "skill_name": "指尖的光",
+      "facility": "workshop",
+      "model_status": "description_only"
+    },
+    {
+      "operator": "塔露拉",
+      "skill_name": "剑与昔时",
+      "facility": "training_room",
+      "model_status": "description_only"
+    },
+    {
+      "operator": "塔露拉",
+      "skill_name": "火旁新事",
+      "facility": "training_room",
+      "model_status": "description_only"
+    },
+    {
+      "operator": "冻河",
+      "skill_name": "微小的帮助",
+      "facility": "dormitory",
+      "model_status": "description_only"
+    },
+    {
+      "operator": "国度",
+      "skill_name": "无差别回收",
+      "facility": "recycle_station",
+      "model_status": "unsupported"
+    },
+    {
+      "operator": "国度",
+      "skill_name": "无差别转化",
+      "facility": "recycle_station",
+      "model_status": "unsupported"
+    },
+    {
+      "operator": "奥尔佳",
+      "skill_name": "群策群力",
+      "facility": "reception_room",
+      "model_status": "description_only"
+    },
+    {
+      "operator": "镜匠",
+      "skill_name": "制镜基本功·α",
+      "facility": "workshop",
+      "model_status": "description_only"
+    },
+    {
+      "operator": "镜匠",
+      "skill_name": "制镜基本功·β",
+      "facility": "workshop",
+      "model_status": "description_only"
+    },
+    {
+      "operator": "镜匠",
+      "skill_name": "浸剂回收",
+      "facility": "workshop",
+      "model_status": "description_only"
+    },
+    {
+      "operator": "行铃",
+      "skill_name": "梅里塔精拣",
+      "facility": "recycle_station",
+      "model_status": "unsupported"
+    },
+    {
+      "operator": "行铃",
+      "skill_name": "花椰菜甄选",
+      "facility": "recycle_station",
+      "model_status": "unsupported"
+    }
+  ]
+}

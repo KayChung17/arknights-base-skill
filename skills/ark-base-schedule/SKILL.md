@@ -1,6 +1,6 @@
 ---
 name: ark-base-schedule
-description: 根据用户干员池、练度、建筑等级、产品、上线节点、无人机、仓库、心情和经济目标，运行仓库完整求解链路，使用全局混合整数规划求解并逐区间复算明日方舟基建布局与排班，最终交付 template.json 兼容的独立 schedule.json 排班文件；关键输入不足时必须先询问并停止执行，未取得并验证求解器、模拟器和审计器输出时不得给出最终排班或收益结论。
+description: 根据用户干员池、练度、建筑等级、产品、上线节点、无人机、仓库、心情和经济目标，运行仓库完整求解链路，使用全局混合整数规划求解并逐区间复算明日方舟基建布局与排班，最终交付可直接导入 MAA 的独立 schedule.json 排班文件；关键输入不足时必须先询问并停止执行，未取得并验证求解器、模拟器和审计器输出时不得给出最终排班或收益结论。
 ---
 
 # 明日方舟基建布局与排班
@@ -47,6 +47,7 @@ description: 根据用户干员池、练度、建筑等级、产品、上线节�
 32. **关键跨设施联动进入联合选择模型。** 控制中枢组合与贸易站、制造站、发电站组合先按同时进驻状态复算，再按相同收益差压缩为 `cross_facility_interaction` 二元变量；收益差进入目标、资源平衡与无人机恢复，订单上限差保留在交互状态和逐节点队列复算。尚未生成交互状态的跨设施机制继续标记为模拟边界。
 33. **多布局搜索使用筛选后精炼。** 每个布局先以 `top_k≤6`、`operator_pool_size≤8`、单代理候选和最多4秒完成可行性筛选，按完整模拟效用选择第一名，再只对第一名构造用户请求规模的候选库。精炼失败时保留通过全部硬约束与模拟的筛选解，写入 `verified_screening_fallback` 和失败诊断；禁止让每个布局都构造大型候选模型后再比较。
 34. **求解后由大模型完成语义审阅。** 脚本只输出当前排班的结构化事实、技能生效证据、空闲干员清单和经过完整模拟的反事实候选；大模型判断干员搭配是否合理、是否存在机会成本和正收益空位，并提出纠正动作。每个纠正动作必须交回脚本复算，通过硬约束、资源、心情、宿舍和无人机检查后才能接受。详见 `references/llm-postsolve-audit.md`。
+35. **挂件位参与全局分配。** 根据技能的实际进驻条件，比较加工站、空闲训练室、回收站和宿舍空位。加工站及空闲训练室按零持续心情消耗计算，回收站按工作设施计算，宿舍挂件占用真实床位并恢复心情；活动室排除。候选联动收益进入 MILP，求解后还尝试“迁移挂件＋替换原生产队伍”的联合动作，接受前复算全日目标和硬约束。训练室默认开放协助位；`base_state.training_room_trainees` 记录已确认满足精二及未满专精条件的训练位人选，`training_room_active=true` 关闭训练室自动挂件位。搜索边界与导出字段见 `references/support-slots.md`。
 
 ## 决策职责
 
@@ -99,7 +100,7 @@ python arkbase.py run project.json --output-dir output/my-project
 
 输出必须包含：
 
-- `schedule.json`：面向用户和排班工具的独立排班文件，结构必须兼容 `assets/template.json`。
+- `schedule.json`：面向用户和 MAA 的独立排班文件，使用 `description`、`planTimes`、`plans`、`title` 及房间数组结构。
 - `result.json`
 - `report.md`
 - `audit.json`
@@ -114,10 +115,11 @@ python arkbase.py run project.json --output-dir output/my-project
 ```bash
 python scripts/export_schedule_template.py result.json \
   --template assets/template.json \
+  --format maa \
   --output schedule.json
 ```
 
-模板字段、房间键、产品英文值、无人机节点和班次数量以 `assets/template.json` 为准。布局中的贸易站、制造站和发电站数量必须动态写入 `scheduleType`；每个上线区间对应 `plans` 中的一班。
+MAA 文件的房间键、产品英文值、无人机节点和每班字段以 MAA 排班格式为准；每个上线区间对应 `plans` 中的一班。需要仓库正式模板结构时使用 `--format formal`。
 
 首次使用先运行：
 
@@ -139,6 +141,7 @@ python arkbase.py doctor
 - 长期稳态只需要资源日净变化目标。当前龙门币、赤金、源石碎片、固源岩库存仅用于首日执行、有限周期和库存续航分析；用户明确要求这类分析时再询问库存、期限和安全线。
 - 是否需要经验书，以及允许存在的产品线。
 - 宿舍等级与氛围，以及是否启用菲亚梅塔；长期稳态的工作时长由心情闭环求出。
+- 回收站是否建造及当前等级（0 表示未建造）；记录到 `base_state.recycle_station.level`。等级不可降级，独立舱室不占九宫格、不耗电。默认免费运转；材料转化为独立产出，用户明确给出材料估值后才参与经济比较。转化提效所需的材料投入须显式确认。
 - 求解长期重复日时所采用的心情口径、宿舍等级与氛围、菲亚梅塔状态。`steady_state` 从宿舍和工作消耗求循环心情起点，并将该起点回灌心情阈值技能复算，不要求练度表包含“当前心情”列；首日或有限周期执行才读取当前心情。
 
 输入检查分为三种状态：
@@ -277,7 +280,7 @@ python scripts/generate_report.py solver-result.json --output report.md
 最终回答前逐项检查：
 
 - `summary.json` 表明项目运行完成，且列出的文件路径均存在。
-- `schedule.json` 存在，顶层结构与 `assets/template.json` 一致，`plans` 覆盖完整 24 小时，`scheduleType` 与实际布局数量一致。
+- `schedule.json` 存在，顶层结构符合 MAA 格式，`plans` 覆盖完整 24 小时，且与 `result.json` 确定性一致。
 - `schedule.json` 的每班宿舍字段包含实际休息名单，并与 `result.json` 的 `dormitory_plan.assignments` 一致。
 - `config.resolved.json` 与本次用户确认的输入一致，不含未经授权的默认值。
 - `coverage.json` 区分未知干员、未解锁技能、仅有描述的技能和已结构化技能；关键房间候选涉及未结构化技能时不得发布已验证方案。
@@ -307,6 +310,12 @@ python scripts/generate_report.py solver-result.json --output report.md
 - 加速订单必须计入赤金或碎片消耗。
 
 详细公式见 `references/drone-model.md`。
+
+## 回收站
+
+启用后作为独立房间参与同班人员互斥、全局联动和宿舍心情闭环。空站按基础效率持续转化；Lv.1/Lv.2/Lv.3 容量分别为1/2/2人，Lv.3基础效率额外+20%，每位有效进驻干员+1%。基础每48小时转化一次，未完成进度跨日累计。无材料估值时，在保留其他产出的条件下补强回收站；有估值时参与全局取舍。
+
+三级 `boost_inputs` 按上线节点投入指定数量的T3材料，提供持续+50%转化效率，重复日核对提效时间储备闭环并逐项报告材料消耗。它使用独立提效储备。无人机目标限于制造站与贸易站。MAA导出字段为 `rooms.recycle`，产品字段省略。配置与统计边界见 `references/recycle-model.md`。
 
 ## 结果表述
 

@@ -4,9 +4,9 @@
 
 ## 排班产物
 
-完整项目运行现在生成 `schedule.json`。该文件兼容 `skills/ark-base-schedule/assets/template.json`，包含班次、贸易站、制造站、发电站、控制中枢、无人机节点和产品配置。`result.json` 继续承担完整计算追溯，`report.md` 用于阅读。
+完整项目运行现在生成可直接导入 MAA 的 `schedule.json`，包含班次、贸易站、制造站、发电站、控制中枢、无人机节点和产品配置。`result.json` 继续承担完整计算追溯，`report.md` 用于阅读。需要旧版正式模板字段时可使用 `--schedule-format formal`。
 
-`schedule.json` 会写入 `summary.json` 和 `run-manifest.json`，`arkbase verify` 同时检查文件存在、哈希和模板结构。
+`schedule.json` 会写入 `summary.json` 和 `run-manifest.json`，`arkbase verify` 同时检查文件存在、哈希和 MAA 结构。
 
 ## 操作与无人机约束
 
@@ -34,4 +34,10 @@
 
 ## 数据范围
 
-内置快照包含 248 名干员、506 条技能。它是经过脱敏的结构化社区快照，不含个人拥有状态、练度或原始导出行，也不代表完整游戏数据库。
+截至 2026-11-04，内置技能表包含 438 名干员、944 条技能。个人拥有状态和练度由用户练度表提供；新增技能初次导入时的建模范围见 `references/2026-11-04-gamedata-import-report.json`。后续已接入回收站的技能、候选排班、全局心情闭环、免费转化、显式材料提效和 MAA `recycle` 导出，报告按稳态转化件数统计，材料种类与保底池分布保留为范围限制。
+
+## Issue 修复（2026-11-04）
+
+- #1：房间与产品候选枚举支持多进程并行，默认最多 4 个进程，可通过 `parallel_candidate_workers` 配置；MILP 继续使用 SciPy/HiGHS。
+- #2：截断和可行性降级保留最低占用组合及避开右侧固定干员的候选，候选扩容继承最低占用设置，布局初筛支持有限扩容。内置快速自检已生成排班并通过审计及产物验证。
+- #3：新增固定游戏数据提交的追加导入入口，按技能槽和解锁阶段保留升级关系；本次追加 9 名缺失干员，并记录尚未建模的技能。

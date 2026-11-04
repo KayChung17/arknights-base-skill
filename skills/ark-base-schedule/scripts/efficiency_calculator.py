@@ -41,6 +41,9 @@ from data_loader import (
 )
 
 FACILITY_ALIASES = {
+    "回收站": "recycle_station",
+    "recycle_station": "recycle_station",
+    "recycle": "recycle_station",
     "贸易站": "trading_post",
     "trading_post": "trading_post",
     "trading": "trading_post",
@@ -54,6 +57,8 @@ FACILITY_ALIASES = {
 }
 
 PRODUCT_ALIASES = {
+    "材料转化": "recycle_material",
+    "recycle_material": "recycle_material",
     "龙门币": "lmd_order",
     "龙门币订单": "lmd_order",
     "lmd": "lmd_order",
@@ -82,7 +87,7 @@ MLYNAR_EXTENDED_MORALE_SKILLS = {
 }
 MLYNAR_DIRECT_FACILITIES = {"power_plant", "office", "reception_room"}
 MLYNAR_EXTENDED_FACILITIES = {
-    "power_plant", "factory", "trading_post", "office", "reception_room",
+    "power_plant", "factory", "trading_post", "office", "reception_room", "recycle_station",
 }
 
 
@@ -246,6 +251,14 @@ class EfficiencyCalculator:
             for op in self.global_operators
             if group in self._groups(op)
             and (facility is None or not op.get("assigned_facility") or op.get("assigned_facility") == facility)
+        )
+
+    def count_base_group(self, group: str) -> int:
+        """Count members physically in the base, excluding assistant/activity slots."""
+        return sum(
+            1 for op in self.global_operators
+            if group in self._groups(op)
+            and op.get("assigned_facility") not in {None, "", "activity_room", "assistant"}
         )
 
     def count_room_group(self, group: str) -> int:
@@ -551,7 +564,28 @@ class EfficiencyCalculator:
             return self._compute_power_plant()
         if self.facility == "control_center":
             return self._compute_control_center()
+        if self.facility == "recycle_station":
+            return self._compute_recycle_station()
         return {"error": f"不支持的设施: {self.facility}"}
+
+    def _compute_recycle_station(self) -> dict[str, Any]:
+        from recycle_model import recycle_rules
+
+        rules = recycle_rules()
+        result = self._base_result()
+        direct = 0.0
+        for operator in self.operators:
+            skills = self._skills(operator)
+            bonus = sum(float(skill.get("base_bonus_pct", 0.0)) for skill in skills)
+            direct += bonus
+            result["operator_details"].append({"name": operator["name"], "direct_bonus_pct": bonus,
+                                               "skills": [skill["skill_name"] for skill in skills]})
+        facility = float(rules["base_bonus_pct_by_level"][str(self.facility_level)])
+        result["staffing_base_bonus_pct"] = len(self.operators) * float(rules["staffing_bonus_pct_per_operator"])
+        result["paper_bonus_pct"] = direct + facility
+        result["estimated_efficiency_bonus_pct"] = direct + facility
+        result["layers"] = {"direct_bonus_pct": direct, "facility_bonus_pct": facility}
+        return result
 
     def morale_cost_rates(self) -> dict[str, float]:
         """Return per-hour morale consumption for operators in this room."""
@@ -1275,7 +1309,7 @@ class EfficiencyCalculator:
                     )
                     continue
                 if "nasti_per_rhine" in tags:
-                    value = min(self.count_global_group("rhine_lab"), 5) * 3
+                    value = min(self.count_base_group("rhine_lab"), 5) * 3
                     op_global += value
                     detail["notes"].append(f"莱茵生命全局计数：+{value}%")
                     continue
@@ -1293,6 +1327,14 @@ class EfficiencyCalculator:
                     value = self._room_skill_category_count("莱茵科技") * 5
                     op_global += value
                     detail["notes"].append(f"同站莱茵科技类技能：+{value}%")
+                    continue
+                if "factory_per_sees_member_5_cap_4" in tags:
+                    value = min(4, self.count_base_group("sees")) * 5.0
+                    op_facility += value
+                    op_facility_count += value
+                    detail["notes"].append(
+                        f"基建内 S.E.E.S. 干员 {min(4, self.count_base_group('sees'))} 名：+{value:g}%"
+                    )
                     continue
                 if "factory_per_metalcraft_skill_5" in tags:
                     value = self._room_skill_category_count("金属工艺") * 5
@@ -1546,6 +1588,15 @@ class EfficiencyCalculator:
                     value = 5 if others > 0 else 0
                     drone_bonus += value
                     detail["notes"].append(f"其他作业平台进驻发电站 {others} 台：无人机恢复 +{value}%")
+                if "power_with_makoto_factory_5" in tags:
+                    active = any(
+                        other["name"] == "结城理"
+                        and other.get("assigned_facility") == "factory"
+                        for other in self.global_operators
+                    )
+                    value = 5 if active else 0
+                    drone_bonus += value
+                    detail["notes"].append(f"结城理进驻制造站：无人机恢复 +{value}%")
             result["operator_details"].append(detail)
         result.update({
             "layers":{"direct_bonus_pct":drone_bonus,"facility_bonus_pct":0,"global_bonus_pct":0,"multiplier":1.0},

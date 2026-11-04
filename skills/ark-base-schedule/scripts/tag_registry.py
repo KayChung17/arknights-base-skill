@@ -34,6 +34,7 @@ _EFFICIENCY_TAGS = {
     "demon_king_amiya_pair_morale_recovery_0.10", "dongshi_reset", "dorm_level_sum_gold_1",
     "dorothy_rhine_room", "engineering_robot_per_facility_level_1_cap_64",
     "factory_gold_per_trading_post_3", "factory_per_3_human_fireworks_1", "factory_per_a1_skill_10",
+    "factory_per_sees_member_5_cap_4",
     "factory_per_catnip_1", "factory_per_engineering_robot_16_5", "factory_per_engineering_robot_8_5",
     "factory_per_metalcraft_skill_5", "factory_per_monster_cooking_1", "factory_per_rhine_skill_5",
     "factory_per_standardization_skill_5", "factory_per_thought_chain_1_1",
@@ -49,6 +50,7 @@ _EFFICIENCY_TAGS = {
     "muelsyse_drone_per_rhine", "nasti_per_rhine", "order_capacity_per_room_level_1",
     "perception_per_dorm_occupant_1", "perception_to_silent_resonance_1",
     "perception_to_thought_chain_1", "power_per_dorm_level_sum_0.5", "power_with_kaltsit_control_5",
+    "power_with_makoto_factory_5",
     "power_with_other_work_platform_5", "qiliang_virtual_lines", "qingliu_per_trading_post",
     "red_pine_factory_record_10_gold_minus_10", "redcloud_capacity_conversion_2",
     "shamare_whisper_per_other_worker_45", "silent_resonance_per_dorm_occupant_1",
@@ -63,6 +65,7 @@ _EFFICIENCY_TAGS = {
     "vigil_anywhere_trade_bonus_10", "vigil_anywhere_trade_bonus_5",
     "vigil_same_room_morale_reduction_0.1", "vigil_same_room_order_capacity_2",
     "vigil_same_room_order_capacity_2", "wang_layout_balance", "with_jiushen_battle_record_30",
+    "aigis_with_kormaru_reception", "dorm_all_morale_recovery_0.1", "kormaru_reception_exchange_30",
     "with_wanqing_gold_15", "work_platform_per_member_10", "work_platform_per_member_5",
     "yinji_per_trading_post",
 }

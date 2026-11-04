@@ -52,17 +52,22 @@ def _relevant_facility_products(config: dict[str, Any]) -> dict[str, set[str]]:
             product = str(room.get("product_id") or "")
             if facility:
                 pairs[facility].add(product)
+        if int((((config.get("base_state") or {}).get("recycle_station")) or {}).get("level", 0)):
+            pairs["recycle_station"].add("recycle_material")
         return pairs
     objective = config.get("objective") or {}
     factory_products = {"orundum_shard", "pure_gold"}
     if int(objective.get("minimum_battle_record_factories", 0) or 0) > 0:
         factory_products.add("battle_record")
-    return {
+    pairs = {
         "trading_post": {"orundum_order", "lmd_order"},
         "factory": factory_products,
         "power_plant": {"drone_recovery"},
         "control_center": {"base_management"},
     }
+    if int((((config.get("base_state") or {}).get("recycle_station")) or {}).get("level", 0)):
+        pairs["recycle_station"] = {"recycle_material"}
+    return pairs
 
 
 def build_relevant_unmodeled_report(roster_path: str | Path, config: dict[str, Any]) -> dict[str, Any]:

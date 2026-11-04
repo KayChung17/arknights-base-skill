@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "data_version": "2026-08-01-full-skills-parsed-424-v13",
+  "data_version": "2026-11-04-gamedata-438-v16-recycle",
   "source": "Full operator base-skill table with structured-rule overlay",
   "operators": [
     {
@@ -1554,6 +1554,53 @@
       ]
     },
     {
+      "id": "op_78de11864a9d",
+      "name": "克莱门莎",
+      "groups": [],
+      "skills": [
+        {
+          "facility": "reception_room",
+          "elite": 0,
+          "required_level": 1,
+          "skill_name": "谈判技巧",
+          "variant_group": "reception_room:game_slot:0",
+          "description": "进驻会客室时，线索搜集速度提升20%，心情每小时消耗+1",
+          "base_bonus_pct": 20.0,
+          "model_status": "structured",
+          "tags": [
+            "morale_cost_plus_1"
+          ],
+          "products": [],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_4231_clemnt",
+            "buff_id": "meet_spd&cost[110]",
+            "retrieved_at": "2026-11-04"
+          }
+        },
+        {
+          "facility": "reception_room",
+          "elite": 2,
+          "required_level": 1,
+          "skill_name": "合作原则",
+          "variant_group": "reception_room:game_slot:1",
+          "description": "与其他干员进驻会客室一起工作时，线索搜集速度提升15%，心情每小时消耗+1",
+          "base_bonus_pct": 15.0,
+          "model_status": "description_only",
+          "tags": [
+            "morale_cost_plus_1"
+          ],
+          "products": [],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_4231_clemnt",
+            "buff_id": "meet_spd&cost_char[000]",
+            "retrieved_at": "2026-11-04"
+          }
+        }
+      ]
+    },
+    {
       "id": "op_5f010cd0ca8f",
       "name": "八幡海铃",
       "groups": [],
@@ -1675,6 +1722,81 @@
             "base_management"
           ],
           "source_line": 281
+        }
+      ]
+    },
+    {
+      "id": "op_77caae98c893",
+      "name": "冻河",
+      "groups": [],
+      "skills": [
+        {
+          "facility": "trading_post",
+          "elite": 0,
+          "required_level": 1,
+          "skill_name": "“无用的人脉”",
+          "variant_group": "trading_post:game_slot:0",
+          "description": "进驻贸易站时，贸易站内除自身以外每名处于工作状态的干员+15%订单获取效率",
+          "base_bonus_pct": 0.0,
+          "model_status": "structured",
+          "tags": [
+            "trade_per_other_worker_15"
+          ],
+          "products": [
+            "lmd_order",
+            "orundum_order"
+          ],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_4244_tocka",
+            "buff_id": "trade_ord_spd&share[100]",
+            "retrieved_at": "2026-11-04"
+          }
+        },
+        {
+          "facility": "trading_post",
+          "elite": 2,
+          "required_level": 1,
+          "skill_name": "“真有用？”",
+          "variant_group": "trading_post:game_slot:0",
+          "description": "进驻贸易站时，贸易站内除自身以外每名处于工作状态的干员+20%订单获取效率",
+          "base_bonus_pct": 0.0,
+          "model_status": "structured",
+          "tags": [
+            "trade_per_other_worker_20"
+          ],
+          "products": [
+            "lmd_order",
+            "orundum_order"
+          ],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_4244_tocka",
+            "buff_id": "trade_ord_spd&share[110]",
+            "retrieved_at": "2026-11-04"
+          }
+        },
+        {
+          "facility": "dormitory",
+          "elite": 0,
+          "required_level": 1,
+          "skill_name": "微小的帮助",
+          "variant_group": "dormitory:game_slot:1",
+          "description": "进驻宿舍时，该宿舍内所有干员的心情每小时恢复+0.1；同时该宿舍每有1名心情未满的干员，则恢复效果额外+0.01（同种效果取最高）",
+          "base_bonus_pct": 0.0,
+          "model_status": "description_only",
+          "tags": [
+            "non_stacking_max"
+          ],
+          "products": [
+            "morale_recovery"
+          ],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_4244_tocka",
+            "buff_id": "dorm_rec_all&unfull[100]",
+            "retrieved_at": "2026-11-04"
+          }
         }
       ]
     },
@@ -3018,6 +3140,45 @@
       ]
     },
     {
+      "id": "op_4ca12ce2cb7f",
+      "name": "嘉辛塔",
+      "groups": [],
+      "skills": [
+        {
+          "facility": "trading_post",
+          "elite": 0,
+          "required_level": 1,
+          "skill_name": "千金的眼光",
+          "variant_group": "trading_post:skill:千金的眼光",
+          "description": "进驻贸易站时，小幅提升当前贸易站高品质贵金属订单的出现概率（工作时长影响概率），心情每小时消耗-0.25",
+          "base_bonus_pct": 0.0,
+          "model_status": "structured",
+          "tags": [
+            "morale_cost_minus_0.25",
+            "tailoring_alpha_empirical",
+            "time_dependent_probability"
+          ],
+          "products": [
+            "lmd_order"
+          ],
+          "source_line": 1
+        },
+        {
+          "facility": "reception_room",
+          "elite": 2,
+          "required_level": 1,
+          "skill_name": "坎贝尔之名",
+          "variant_group": "reception_room:skill:坎贝尔之名",
+          "description": "进驻会客室时，线索搜集速度提升20%",
+          "base_bonus_pct": 20.0,
+          "model_status": "structured",
+          "tags": [],
+          "products": [],
+          "source_line": 2
+        }
+      ]
+    },
+    {
       "id": "op_8f3c638ad727",
       "name": "四月",
       "groups": [],
@@ -3111,6 +3272,73 @@
           "tags": [],
           "products": [],
           "source_line": 774
+        }
+      ]
+    },
+    {
+      "id": "op_da4225436587",
+      "name": "国度",
+      "groups": [],
+      "skills": [
+        {
+          "facility": "recycle_station",
+          "elite": 0,
+          "required_level": 1,
+          "skill_name": "无差别回收",
+          "variant_group": "recycle_station:game_slot:0",
+          "description": "进驻回收站时，材料转化效率+20%，心情每小时消耗-0.1",
+          "base_bonus_pct": 20.0,
+          "model_status": "structured",
+          "tags": [
+            "morale_cost_minus_0.1"
+          ],
+          "products": [],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_4246_dminon",
+            "buff_id": "recycle_spd&cost[100]",
+            "retrieved_at": "2026-11-04"
+          }
+        },
+        {
+          "facility": "recycle_station",
+          "elite": 2,
+          "required_level": 1,
+          "skill_name": "无差别转化",
+          "variant_group": "recycle_station:game_slot:0",
+          "description": "进驻回收站时，材料转化效率+30%，心情每小时消耗-0.1",
+          "base_bonus_pct": 30.0,
+          "model_status": "structured",
+          "tags": [
+            "morale_cost_minus_0.1"
+          ],
+          "products": [],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_4246_dminon",
+            "buff_id": "recycle_spd&cost[110]",
+            "retrieved_at": "2026-11-04"
+          }
+        },
+        {
+          "facility": "power_plant",
+          "elite": 0,
+          "required_level": 1,
+          "skill_name": "人造物之畏",
+          "variant_group": "power_plant:game_slot:1",
+          "description": "进驻发电站时，无人机充能速度+15%",
+          "base_bonus_pct": 15.0,
+          "model_status": "structured",
+          "tags": [],
+          "products": [
+            "drone_recovery"
+          ],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_4246_dminon",
+            "buff_id": "power_rec_spd[018]",
+            "retrieved_at": "2026-11-04"
+          }
         }
       ]
     },
@@ -3378,6 +3606,47 @@
       ]
     },
     {
+      "id": "op_24c256472de7",
+      "name": "埃癸斯",
+      "groups": [
+        "sees"
+      ],
+      "skills": [
+        {
+          "facility": "power_plant",
+          "elite": 0,
+          "required_level": 1,
+          "skill_name": "机械工学",
+          "variant_group": "power_plant:skill:机械工学",
+          "description": "进驻发电站时，无人机每小时充能速度+15%，如果结城理进驻在制造站，则无人机充能速度额外+5%",
+          "base_bonus_pct": 15.0,
+          "model_status": "structured",
+          "tags": [
+            "power_with_makoto_factory_5"
+          ],
+          "products": [
+            "drone_recovery"
+          ],
+          "source_line": 5
+        },
+        {
+          "facility": "reception_room",
+          "elite": 2,
+          "required_level": 1,
+          "skill_name": "跨领域交流",
+          "variant_group": "reception_room:skill:跨领域交流",
+          "description": "进驻会客室时，线索搜集速度提升10%，当与虎狼丸进驻会客室一起工作时，更容易获得线索板上尚未拥有的线索",
+          "base_bonus_pct": 10.0,
+          "model_status": "structured",
+          "tags": [
+            "aigis_with_kormaru_reception"
+          ],
+          "products": [],
+          "source_line": 6
+        }
+      ]
+    },
+    {
       "id": "op_541c8adfdd0b",
       "name": "塑心",
       "groups": [],
@@ -3415,6 +3684,49 @@
             "morale_recovery"
           ],
           "source_line": 271
+        }
+      ]
+    },
+    {
+      "id": "op_7cc28a94e94e",
+      "name": "塔露拉",
+      "groups": [],
+      "skills": [
+        {
+          "facility": "training_room",
+          "elite": 0,
+          "required_level": 1,
+          "skill_name": "剑与昔时",
+          "variant_group": "training_room:game_slot:0",
+          "description": "进驻训练室协助位时，近卫与术师干员的专精技能训练速度+30%",
+          "base_bonus_pct": 0.0,
+          "model_status": "description_only",
+          "tags": [],
+          "products": [],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_4247_oxi",
+            "buff_id": "train_spd_doubleProf[302]",
+            "retrieved_at": "2026-11-04"
+          }
+        },
+        {
+          "facility": "training_room",
+          "elite": 2,
+          "required_level": 1,
+          "skill_name": "火旁新事",
+          "variant_group": "training_room:game_slot:1",
+          "description": "进驻训练室协助位时，如果训练位干员分支为本源近卫或本源术师，则专精技能训练速度额外+45%",
+          "base_bonus_pct": 0.0,
+          "model_status": "description_only",
+          "tags": [],
+          "products": [],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_4247_oxi",
+            "buff_id": "train_spd_branches[000]",
+            "retrieved_at": "2026-11-04"
+          }
         }
       ]
     },
@@ -3878,6 +4190,49 @@
       ]
     },
     {
+      "id": "op_5ea7e4d747b9",
+      "name": "奥尔佳",
+      "groups": [],
+      "skills": [
+        {
+          "facility": "reception_room",
+          "elite": 0,
+          "required_level": 1,
+          "skill_name": "外交禀赋",
+          "variant_group": "reception_room:game_slot:0",
+          "description": "进驻会客室时，线索搜集速度提升10%",
+          "base_bonus_pct": 10.0,
+          "model_status": "structured",
+          "tags": [],
+          "products": [],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_4245_alga",
+            "buff_id": "meet_spd&sami[200]",
+            "retrieved_at": "2026-11-04"
+          }
+        },
+        {
+          "facility": "reception_room",
+          "elite": 2,
+          "required_level": 1,
+          "skill_name": "群策群力",
+          "variant_group": "reception_room:game_slot:0",
+          "description": "进驻会客室时，线索搜集速度提升10%，与其他乌萨斯学生自治团干员进驻会客室一起工作时，线索搜集速度额外提升20%",
+          "base_bonus_pct": 10.0,
+          "model_status": "description_only",
+          "tags": [],
+          "products": [],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_4245_alga",
+            "buff_id": "meet_spd&sami[210]",
+            "retrieved_at": "2026-11-04"
+          }
+        }
+      ]
+    },
+    {
       "id": "op_623f62c2b8b5",
       "name": "奥斯塔",
       "groups": [
@@ -4081,7 +4436,7 @@
           "variant_group": "factory:skill:造价高昂",
           "description": "进驻制造站时，基建内（不包含副手及活动室使用者）每有1名莱茵生命干员（最多5名），贵金属类配方的生产力+3%",
           "base_bonus_pct": 0.0,
-          "model_status": "description_only",
+          "model_status": "structured",
           "tags": [
             "nasti_per_rhine"
           ],
@@ -4686,6 +5041,45 @@
             "hr_network"
           ],
           "source_line": 555
+        }
+      ]
+    },
+    {
+      "id": "op_531e0961316d",
+      "name": "岳羽由加莉",
+      "groups": [
+        "sees"
+      ],
+      "skills": [
+        {
+          "facility": "office",
+          "elite": 0,
+          "required_level": 1,
+          "skill_name": "独立调查",
+          "variant_group": "office:skill:独立调查",
+          "description": "进驻人力办公室时，人脉资源的联络速度+30%，心情每小时消耗-0.25",
+          "base_bonus_pct": 30.0,
+          "model_status": "structured",
+          "tags": [
+            "morale_cost_minus_0.25"
+          ],
+          "products": [
+            "hr_network"
+          ],
+          "source_line": 7
+        },
+        {
+          "facility": "training_room",
+          "elite": 2,
+          "required_level": 1,
+          "skill_name": "合理兼职",
+          "variant_group": "training_room:skill:合理兼职",
+          "description": "进驻训练室协助位时，狙击与医疗干员的专精技能训练速度+45%",
+          "base_bonus_pct": 0.0,
+          "model_status": "description_only",
+          "tags": [],
+          "products": [],
+          "source_line": 8
         }
       ]
     },
@@ -5333,6 +5727,79 @@
           "tags": [],
           "products": [],
           "source_line": 688
+        }
+      ]
+    },
+    {
+      "id": "op_86cab5c484de",
+      "name": "德·托莱多",
+      "groups": [],
+      "skills": [
+        {
+          "facility": "office",
+          "elite": 0,
+          "required_level": 1,
+          "skill_name": "拉拢听众",
+          "variant_group": "office:game_slot:0",
+          "description": "进驻人力办公室时，人脉资源的联络速度+20%，心情每小时消耗-0.25",
+          "base_bonus_pct": 20.0,
+          "model_status": "structured",
+          "tags": [
+            "morale_cost_minus_0.25"
+          ],
+          "products": [
+            "hr_network"
+          ],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_393_toledo",
+            "buff_id": "hire_spd_cost[113]",
+            "retrieved_at": "2026-11-04"
+          }
+        },
+        {
+          "facility": "office",
+          "elite": 2,
+          "required_level": 1,
+          "skill_name": "聚众宣讲",
+          "variant_group": "office:game_slot:0",
+          "description": "进驻人力办公室时，人脉资源的联络速度+30%，心情每小时消耗-0.25",
+          "base_bonus_pct": 30.0,
+          "model_status": "structured",
+          "tags": [
+            "morale_cost_minus_0.25"
+          ],
+          "products": [
+            "hr_network"
+          ],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_393_toledo",
+            "buff_id": "hire_spd_cost[122]",
+            "retrieved_at": "2026-11-04"
+          }
+        },
+        {
+          "facility": "dormitory",
+          "elite": 2,
+          "required_level": 1,
+          "skill_name": "忠实拥趸",
+          "variant_group": "dormitory:game_slot:1",
+          "description": "进驻宿舍时，该宿舍内所有干员心情每小时恢复+0.1，同时每个招募位（不包含初始招募位）额外+0.05恢复效果（叠加后的最终值同种效果取最高）",
+          "base_bonus_pct": 0.0,
+          "model_status": "description_only",
+          "tags": [
+            "non_stacking_max"
+          ],
+          "products": [
+            "morale_recovery"
+          ],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_393_toledo",
+            "buff_id": "dorm_hireToRecAll[002]",
+            "retrieved_at": "2026-11-04"
+          }
         }
       ]
     },
@@ -6506,6 +6973,67 @@
             "morale_recovery"
           ],
           "source_line": 122
+        }
+      ]
+    },
+    {
+      "id": "op_f9806c811e61",
+      "name": "旅骨",
+      "groups": [],
+      "skills": [
+        {
+          "facility": "recycle_station",
+          "elite": 0,
+          "required_level": 1,
+          "skill_name": "拾荒者",
+          "variant_group": "recycle_station:game_slot:0",
+          "description": "进驻回收站时，材料转化效率+20%",
+          "base_bonus_pct": 20.0,
+          "model_status": "structured",
+          "tags": [],
+          "products": [],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_4232_hbound",
+            "buff_id": "recycle_spd&cost[000]",
+            "retrieved_at": "2026-11-04"
+          }
+        },
+        {
+          "facility": "recycle_station",
+          "elite": 2,
+          "required_level": 1,
+          "skill_name": "捡海人",
+          "variant_group": "recycle_station:game_slot:0",
+          "description": "进驻回收站时，材料转化效率+30%",
+          "base_bonus_pct": 30.0,
+          "model_status": "structured",
+          "tags": [],
+          "products": [],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_4232_hbound",
+            "buff_id": "recycle_spd&cost[010]",
+            "retrieved_at": "2026-11-04"
+          }
+        },
+        {
+          "facility": "workshop",
+          "elite": 2,
+          "required_level": 1,
+          "skill_name": "指尖的光",
+          "variant_group": "workshop:game_slot:1",
+          "description": "进驻加工站加工手性屈光体或重相位对映体时，副产品的产出概率提升90%",
+          "base_bonus_pct": 0.0,
+          "model_status": "description_only",
+          "tags": [],
+          "products": [],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_4232_hbound",
+            "buff_id": "workshop_formula_device[080]",
+            "retrieved_at": "2026-11-04"
+          }
         }
       ]
     },
@@ -12007,6 +12535,59 @@
       ]
     },
     {
+      "id": "op_8564ace641b6",
+      "name": "结城理",
+      "groups": [
+        "sees"
+      ],
+      "skills": [
+        {
+          "facility": "control_center",
+          "elite": 0,
+          "required_level": 1,
+          "skill_name": "领袖魅力",
+          "variant_group": "control_center:skill:领袖魅力",
+          "description": "进驻控制中枢时，所有制造站生产力+2%（同种效果取最高）",
+          "base_bonus_pct": 0.0,
+          "model_status": "structured",
+          "tags": [
+            "all_factory_bonus_2",
+            "non_stacking_max"
+          ],
+          "products": [
+            "base_management"
+          ],
+          "source_line": 3,
+          "effects": [
+            {
+              "effect_key": "global_factory_productivity_pct",
+              "stacking": "max",
+              "value_pct": 2.0
+            }
+          ]
+        },
+        {
+          "facility": "factory",
+          "elite": 2,
+          "required_level": 1,
+          "skill_name": "社群的意义",
+          "variant_group": "factory:skill:社群的意义",
+          "description": "进驻制造站时，生产力+20%，基建内（不包含副手）每有1名S.E.E.S.干员（最多4名），生产力额外+5%",
+          "base_bonus_pct": 20.0,
+          "model_status": "structured",
+          "tags": [
+            "factory_per_sees_member_5_cap_4"
+          ],
+          "products": [
+            "pure_gold",
+            "battle_record",
+            "orundum_shard"
+          ],
+          "source_line": 4
+        }
+      ]
+    },
+    {
       "id": "op_c89e43aa3fff",
       "name": "绮良",
       "groups": [],
@@ -13912,6 +14493,48 @@
       ]
     },
     {
+      "id": "op_291d5a0a9109",
+      "name": "虎狼丸",
+      "groups": [
+        "sees"
+      ],
+      "skills": [
+        {
+          "facility": "dormitory",
+          "elite": 0,
+          "required_level": 1,
+          "skill_name": "毛茸茸的抚慰",
+          "variant_group": "dormitory:skill:毛茸茸的抚慰",
+          "description": "进驻宿舍时，该宿舍内所有干员的心情每小时恢复+0.1（同种效果取最高）",
+          "base_bonus_pct": 0.0,
+          "model_status": "structured",
+          "tags": [
+            "dorm_all_morale_recovery_0.1",
+            "non_stacking_max"
+          ],
+          "products": [
+            "morale_recovery"
+          ],
+          "source_line": 9
+        },
+        {
+          "facility": "reception_room",
+          "elite": 0,
+          "required_level": 1,
+          "skill_name": "虎狼丸的报恩",
+          "variant_group": "reception_room:skill:虎狼丸的报恩",
+          "description": "进驻会客室时，处于线索交流时线索搜集速度提升30%",
+          "base_bonus_pct": 0.0,
+          "model_status": "structured",
+          "tags": [
+            "kormaru_reception_exchange_30"
+          ],
+          "products": [],
+          "source_line": 10
+        }
+      ]
+    },
+    {
       "id": "op_cc97cfe845fa",
       "name": "蚀清",
       "groups": [],
@@ -14133,6 +14756,49 @@
             "hr_network"
           ],
           "source_line": 143
+        }
+      ]
+    },
+    {
+      "id": "op_6985c0182943",
+      "name": "行铃",
+      "groups": [],
+      "skills": [
+        {
+          "facility": "recycle_station",
+          "elite": 0,
+          "required_level": 1,
+          "skill_name": "梅里塔精拣",
+          "variant_group": "recycle_station:game_slot:0",
+          "description": "进驻回收站时，材料转化效率+20%",
+          "base_bonus_pct": 20.0,
+          "model_status": "structured",
+          "tags": [],
+          "products": [],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_4170_hdbell",
+            "buff_id": "recycle_spd&cost[001]",
+            "retrieved_at": "2026-11-04"
+          }
+        },
+        {
+          "facility": "recycle_station",
+          "elite": 2,
+          "required_level": 1,
+          "skill_name": "花椰菜甄选",
+          "variant_group": "recycle_station:game_slot:0",
+          "description": "进驻回收站时，材料转化效率+30%",
+          "base_bonus_pct": 30.0,
+          "model_status": "structured",
+          "tags": [],
+          "products": [],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_4170_hdbell",
+            "buff_id": "recycle_spd&cost[011]",
+            "retrieved_at": "2026-11-04"
+          }
         }
       ]
     },
@@ -15940,6 +16606,67 @@
       ]
     },
     {
+      "id": "op_379284f49158",
+      "name": "镜匠",
+      "groups": [],
+      "skills": [
+        {
+          "facility": "workshop",
+          "elite": 0,
+          "required_level": 1,
+          "skill_name": "制镜基本功·α",
+          "variant_group": "workshop:game_slot:0",
+          "description": "进驻加工站加工精英材料时，副产品的产出概率提升75%",
+          "base_bonus_pct": 0.0,
+          "model_status": "description_only",
+          "tags": [],
+          "products": [],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_4169_caledo",
+            "buff_id": "workshop_formula_probability[1111]",
+            "retrieved_at": "2026-11-04"
+          }
+        },
+        {
+          "facility": "workshop",
+          "elite": 2,
+          "required_level": 1,
+          "skill_name": "制镜基本功·β",
+          "variant_group": "workshop:game_slot:0",
+          "description": "进驻加工站加工精英材料时，副产品的产出概率提升80%",
+          "base_bonus_pct": 0.0,
+          "model_status": "description_only",
+          "tags": [],
+          "products": [],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_4169_caledo",
+            "buff_id": "workshop_formula_probability[1121]",
+            "retrieved_at": "2026-11-04"
+          }
+        },
+        {
+          "facility": "workshop",
+          "elite": 2,
+          "required_level": 1,
+          "skill_name": "浸剂回收",
+          "variant_group": "workshop:game_slot:1",
+          "description": "进驻加工站加工精英材料产出T3品质的副产品时，副产品必定为酮凝集组",
+          "base_bonus_pct": 0.0,
+          "model_status": "description_only",
+          "tags": [],
+          "products": [],
+          "source": {
+            "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+            "char_id": "char_4169_caledo",
+            "buff_id": "workshop_formula_drop[050]",
+            "retrieved_at": "2026-11-04"
+          }
+        }
+      ]
+    },
+    {
       "id": "op_5963406fb284",
       "name": "闪击",
       "groups": [],
@@ -17572,10 +18299,10 @@
     }
   ],
   "import_summary": {
-    "source_operator_count": 421,
-    "source_skill_count": 905,
-    "canonical_operator_count": 424,
-    "canonical_skill_count": 911,
-    "warning_count": 0
+    "source_operator_count": 9,
+    "source_skill_count": 23,
+    "canonical_operator_count": 438,
+    "canonical_skill_count": 944,
+    "warning_count": 16
   }
 }

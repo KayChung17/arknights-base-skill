@@ -197,107 +197,115 @@ def build_milp(
     # state variables. Each state links one downstream room combination to the
     # set of control-center combinations that produce the same exact delta.
     cross_interaction_records: list[tuple[int, int, list[int]]] = []
+    interaction_cache: dict[tuple[str, str, str, str], dict[str, Any]] = {}
     control_rooms = [
         (room_id, room_result)
         for room_id, room_result in rooms.items()
-        if (room_result.get("room") or {}).get("facility_id") == "control_center"
+        if (room_result.get("room") or {}).get("facility_id") in {"control_center", "workshop", "training_room", "dormitory", "recycle_station"}
     ]
     if control_rooms and not settings.get("disable_cross_facility_interactions", False):
-        control_room_id, control_room_result = control_rooms[0]
-        control_room = dict(control_room_result.get("room") or {})
-        control_room.setdefault("room_id", control_room_id)
-        for segment in segments:
-            for room_id, room_result in rooms.items():
-                room = dict(room_result.get("room") or {})
-                facility = str(room.get("facility_id") or "")
-                if facility not in {"trading_post", "factory", "power_plant"}:
-                    continue
-                room.setdefault("room_id", room_id)
-                for combo in room_result.get("combinations") or []:
-                    baseline_metrics = _segment_metrics(combo, segment.hours)
-                    baseline_morale_rates = {
-                        str(name): float(rate)
-                        for name, rate in (combo.get("morale_cost_rates") or {}).items()
-                    }
-                    baseline_capacity = int((combo.get("efficiency_result") or {}).get("order_capacity", 10) or 10)
-                    baseline_power_bonus = _combo_power_bonus_pct(combo) if facility == "power_plant" else 0.0
-                    profiles: dict[tuple[Any, ...], dict[str, Any]] = {}
-                    for control_combo in control_room_result.get("combinations") or []:
-                        global_operators = [
-                            dict(item, assigned_facility=facility, assigned_room_id=room_id)
-                            for item in (combo.get("operators") or [])
-                        ] + [
-                            dict(item, assigned_facility="control_center", assigned_room_id=control_room_id)
-                            for item in (control_combo.get("operators") or [])
-                        ]
-                        enhanced = recompute_combo_with_global_operators(
-                            context, room, combo, global_operators,
-                        )
-                        enhanced_metrics = _segment_metrics(enhanced, segment.hours)
-                        enhanced_morale_rates = {
+        for control_room_id, control_room_result in control_rooms:
+            control_room = dict(control_room_result.get("room") or {})
+            control_room.setdefault("room_id", control_room_id)
+            for segment in segments:
+                for room_id, room_result in rooms.items():
+                    room = dict(room_result.get("room") or {})
+                    facility = str(room.get("facility_id") or "")
+                    if room_id == control_room_id:
+                        continue
+                    if facility not in {"trading_post", "factory", "power_plant", "recycle_station"}:
+                        continue
+                    room.setdefault("room_id", room_id)
+                    for combo in room_result.get("combinations") or []:
+                        baseline_metrics = _segment_metrics(combo, segment.hours)
+                        baseline_morale_rates = {
                             str(name): float(rate)
-                            for name, rate in (enhanced.get("morale_cost_rates") or {}).items()
+                            for name, rate in (combo.get("morale_cost_rates") or {}).items()
                         }
-                        morale_rate_delta = {
-                            name: float(enhanced_morale_rates.get(name, baseline_morale_rates.get(name, 0.0)))
-                            - float(baseline_morale_rates.get(name, 0.0))
-                            for name in sorted(set(baseline_morale_rates) | set(enhanced_morale_rates))
-                            if abs(
-                                float(enhanced_morale_rates.get(name, baseline_morale_rates.get(name, 0.0)))
+                        baseline_capacity = int((combo.get("efficiency_result") or {}).get("order_capacity", 10) or 10)
+                        baseline_power_bonus = _combo_power_bonus_pct(combo) if facility == "power_plant" else 0.0
+                        profiles: dict[tuple[Any, ...], dict[str, Any]] = {}
+                        for control_combo in control_room_result.get("combinations") or []:
+                            if {op["name"] for op in combo.get("operators", [])} & {op["name"] for op in control_combo.get("operators", [])}:
+                                continue
+                            global_operators = [
+                                dict(item, assigned_facility=facility, assigned_room_id=room_id)
+                                for item in (combo.get("operators") or [])
+                            ] + [
+                                dict(item, assigned_facility=control_room["facility_id"], assigned_room_id=control_room_id)
+                                for item in (control_combo.get("operators") or [])
+                            ]
+                            cache_key = (control_room_id, control_combo["combination_id"], room_id, combo["combination_id"])
+                            if cache_key not in interaction_cache:
+                                interaction_cache[cache_key] = recompute_combo_with_global_operators(
+                                    context, room, combo, global_operators,
+                                )
+                            enhanced = interaction_cache[cache_key]
+                            enhanced_metrics = _segment_metrics(enhanced, segment.hours)
+                            enhanced_morale_rates = {
+                                str(name): float(rate)
+                                for name, rate in (enhanced.get("morale_cost_rates") or {}).items()
+                            }
+                            morale_rate_delta = {
+                                name: float(enhanced_morale_rates.get(name, baseline_morale_rates.get(name, 0.0)))
                                 - float(baseline_morale_rates.get(name, 0.0))
-                            ) > 1e-10
-                        }
-                        metric_keys = sorted(set(baseline_metrics) | set(enhanced_metrics))
-                        delta = {
-                            key: float(enhanced_metrics.get(key, 0.0)) - float(baseline_metrics.get(key, 0.0))
-                            for key in metric_keys
-                            if abs(float(enhanced_metrics.get(key, 0.0)) - float(baseline_metrics.get(key, 0.0))) > 1e-10
-                        }
-                        enhanced_capacity = int((enhanced.get("efficiency_result") or {}).get("order_capacity", 10) or 10)
-                        capacity_delta = enhanced_capacity - baseline_capacity
-                        power_bonus_delta = (
-                            _combo_power_bonus_pct(enhanced) - baseline_power_bonus
-                            if facility == "power_plant" else 0.0
-                        )
-                        if not delta and not morale_rate_delta and capacity_delta == 0 and abs(power_bonus_delta) <= 1e-10:
-                            continue
-                        signature = (
-                            tuple((key, round(value, 10)) for key, value in sorted(delta.items())),
-                            tuple((key, round(value, 10)) for key, value in sorted(morale_rate_delta.items())),
-                            capacity_delta,
-                            round(power_bonus_delta, 10),
-                        )
-                        profile = profiles.setdefault(signature, {
-                            "metrics_delta": delta,
-                            "morale_cost_rate_delta": morale_rate_delta,
-                            "order_capacity_delta": capacity_delta,
-                            "power_bonus_pct_delta": power_bonus_delta,
-                            "control_indices": [],
-                            "control_combination_ids": [],
-                        })
-                        profile["control_indices"].append(
-                            x_lookup[(segment.segment_id, control_room_id, control_combo["combination_id"])]
-                        )
-                        profile["control_combination_ids"].append(control_combo["combination_id"])
-                    downstream_index = x_lookup[(segment.segment_id, room_id, combo["combination_id"])]
-                    for profile in profiles.values():
-                        index = len(variable_records)
-                        variable_records.append({
-                            "kind": "cross_facility_interaction",
-                            "segment_id": segment.segment_id,
-                            "source_room_id": control_room_id,
-                            "target_room_id": room_id,
-                            "target_combination_id": combo["combination_id"],
-                            "source_combination_ids": profile["control_combination_ids"],
-                            "metrics_delta": profile["metrics_delta"],
-                            "morale_cost_rate_delta": profile["morale_cost_rate_delta"],
-                            "order_capacity_delta": profile["order_capacity_delta"],
-                            "power_bonus_pct_delta": profile["power_bonus_pct_delta"],
-                            "objective_coefficient": metric_score(profile["metrics_delta"], weights),
-                        })
-                        cross_interaction_records.append(
-                            (index, downstream_index, list(profile["control_indices"]))
-                        )
+                                for name in sorted(set(baseline_morale_rates) | set(enhanced_morale_rates))
+                                if abs(
+                                    float(enhanced_morale_rates.get(name, baseline_morale_rates.get(name, 0.0)))
+                                    - float(baseline_morale_rates.get(name, 0.0))
+                                ) > 1e-10
+                            }
+                            metric_keys = sorted(set(baseline_metrics) | set(enhanced_metrics))
+                            delta = {
+                                key: float(enhanced_metrics.get(key, 0.0)) - float(baseline_metrics.get(key, 0.0))
+                                for key in metric_keys
+                                if abs(float(enhanced_metrics.get(key, 0.0)) - float(baseline_metrics.get(key, 0.0))) > 1e-10
+                            }
+                            enhanced_capacity = int((enhanced.get("efficiency_result") or {}).get("order_capacity", 10) or 10)
+                            capacity_delta = enhanced_capacity - baseline_capacity
+                            power_bonus_delta = (
+                                _combo_power_bonus_pct(enhanced) - baseline_power_bonus
+                                if facility == "power_plant" else 0.0
+                            )
+                            if not delta and not morale_rate_delta and capacity_delta == 0 and abs(power_bonus_delta) <= 1e-10:
+                                continue
+                            signature = (
+                                tuple((key, round(value, 10)) for key, value in sorted(delta.items())),
+                                tuple((key, round(value, 10)) for key, value in sorted(morale_rate_delta.items())),
+                                capacity_delta,
+                                round(power_bonus_delta, 10),
+                            )
+                            profile = profiles.setdefault(signature, {
+                                "metrics_delta": delta,
+                                "morale_cost_rate_delta": morale_rate_delta,
+                                "order_capacity_delta": capacity_delta,
+                                "power_bonus_pct_delta": power_bonus_delta,
+                                "control_indices": [],
+                                "control_combination_ids": [],
+                            })
+                            profile["control_indices"].append(
+                                x_lookup[(segment.segment_id, control_room_id, control_combo["combination_id"])]
+                            )
+                            profile["control_combination_ids"].append(control_combo["combination_id"])
+                        downstream_index = x_lookup[(segment.segment_id, room_id, combo["combination_id"])]
+                        for profile in profiles.values():
+                            index = len(variable_records)
+                            variable_records.append({
+                                "kind": "cross_facility_interaction",
+                                "segment_id": segment.segment_id,
+                                "source_room_id": control_room_id,
+                                "target_room_id": room_id,
+                                "target_combination_id": combo["combination_id"],
+                                "source_combination_ids": profile["control_combination_ids"],
+                                "metrics_delta": profile["metrics_delta"],
+                                "morale_cost_rate_delta": profile["morale_cost_rate_delta"],
+                                "order_capacity_delta": profile["order_capacity_delta"],
+                                "power_bonus_pct_delta": profile["power_bonus_pct_delta"],
+                                "objective_coefficient": metric_score(profile["metrics_delta"], weights),
+                            })
+                            cross_interaction_records.append(
+                                (index, downstream_index, list(profile["control_indices"]))
+                            )
 
     # Reward exact crew continuity across adjacent segments in the same room.
     adjacent_pairs = list(zip(segments, segments[1:]))

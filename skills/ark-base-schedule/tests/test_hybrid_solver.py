@@ -29,6 +29,39 @@ from solve_schedule import (
 
 
 class HybridSolverTests(unittest.TestCase):
+    def test_candidate_expansion_preserves_partial_staffing(self):
+        rooms = {
+            f"factory_{i}": {"facility_id": "factory", "level": 3, "product_id": "pure_gold"}
+            for i in range(1, 4)
+        }
+        context = self._context(
+            rooms,
+            roster=[{"name": name, "elite": 2, "level": 60, "recruited": True}
+                    for name in ("砾", "斑点", "夜烟", "芬", "泡普卡", "温米")],
+            solver={"allocate_drones": False, "parallel_candidate_workers": 1,
+                    "adaptive_candidate_expansion_rounds": 1},
+        )
+        library = build_library(context, top_k=1, operator_pool_size=6, allow_partial=True,
+                                minimum_staffed_slots_by_facility={"factory": 1})
+        self.assertFalse(library["search_completeness"]["all_rooms_untruncated"])
+        result = solve_hybrid(context, library=library, top_k=1, operator_pool_size=6,
+                              top_solutions=1, time_limit=5)
+        assignments = result["selected_solution"]["assignments"]
+        self.assertEqual(len(assignments), 3)
+        rooms_used = result["candidate_plan"]["segments"]["segment_1"]["rooms"]
+        self.assertTrue(all(room["operators"] for room in rooms_used.values()))
+        self.assertLessEqual(sum(len(room["operators"]) for room in rooms_used.values()), 6)
+
+    def test_parallel_candidates_equal_serial_candidates(self):
+        context = self._context({
+            "factory_1": {"facility_id": "factory", "level": 1, "product_id": "pure_gold"},
+            "factory_2": {"facility_id": "factory", "level": 2, "product_id": "pure_gold"},
+        })
+        serial = build_library(context, top_k=2, parallel_workers=1)
+        parallel = build_library(context, top_k=2, parallel_workers=2)
+        self.assertEqual(serial["rooms"], parallel["rooms"])
+        self.assertEqual(parallel["parameters"]["parallel_candidate_workers"], 2)
+
     def test_timeout_without_incumbent_is_not_reported_as_infeasible(self):
         result = SimpleNamespace(
             x=None,

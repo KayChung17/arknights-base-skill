@@ -20,6 +20,9 @@ FACILITY_KEYS = {
     "factory": "manufacture",
     "power_plant": "power",
     "control_center": "control",
+    "recycle_station": "recycle",
+    "workshop": "processing",
+    "training_room": "training",
 }
 PRODUCT_NAMES = {
     "lmd_order": "LMD",
@@ -29,6 +32,7 @@ PRODUCT_NAMES = {
     "orundum_shard": "Originium Shard",
 }
 ROOM_DISPLAY_NAMES = {"trading": "贸易站", "manufacture": "制造站"}
+MAA_PLAN_KEYS = ("name", "description", "Fiammetta", "drones", "rooms")
 
 
 def _stable_numeric_id(value: Any) -> int:
@@ -83,6 +87,10 @@ def export_schedule(value: dict[str, Any], template: dict[str, Any] | None = Non
         output_key = FACILITY_KEYS.get(str(room.get("facility_id") or ""))
         if output_key:
             ordered_rooms[output_key].append((room_id, room))
+    if ordered_rooms["recycle"]:
+        required_room_keys.append("recycle")
+    if ordered_rooms["training"]:
+        required_room_keys.append("training")
     for rooms in ordered_rooms.values():
         rooms.sort(key=lambda item: _room_index(item[0]))
 
@@ -108,12 +116,18 @@ def export_schedule(value: dict[str, Any], template: dict[str, Any] | None = Non
     for ordinal, (segment_id, segment) in enumerate(segments.items(), 1):
         assignments = segment.get("rooms") or {}
         rooms: dict[str, list[dict[str, Any]]] = {key: [] for key in required_room_keys}
-        for output_key in ("trading", "manufacture", "power", "control"):
+        for output_key in ("trading", "manufacture", "power", "control", "recycle", "processing", "training"):
             for room_id, room_config in ordered_rooms[output_key]:
                 assignment = assignments.get(room_id) or {}
                 product = PRODUCT_NAMES.get(str(room_config.get("product_id") or ""))
                 exported = _empty_room(product=product, skip=False) if output_key in {"trading", "manufacture"} else _empty_room(skip=False)
                 exported["operators"] = [str(op.get("name")) for op in assignment.get("operators") or []]
+                if output_key == "training":
+                    names = exported.pop("operators")
+                    trainee = next((op["name"] for op in assignment.get("operators", [])
+                                    if op["name"] in room_config.get("trainee_names", []) and int(op.get("elite", 0)) >= 2), None) if len(names) > 1 else None
+                    exported["operatorsA"] = [name for name in names if name != trainee]
+                    exported["operatorsB"] = [trainee] if trainee else []
                 rooms[output_key].append(exported)
         dorm_count = len((plan.get("facility_configuration") or {}).get("dormitories") or [])
         rooms["dormitory"] = []
@@ -128,7 +142,8 @@ def export_schedule(value: dict[str, Any], template: dict[str, Any] | None = Non
         rooms["meeting"][0]["operators"] = [str(name) for name in fixed_right.get("meeting") or []]
         rooms["hire"] = [_empty_room(skip=False)]
         rooms["hire"][0]["operators"] = [str(name) for name in fixed_right.get("hire") or []]
-        rooms["processing"] = [_empty_room(skip=True)]
+        if not ordered_rooms["processing"]:
+            rooms["processing"] = [_empty_room(skip=True)]
 
         allocations = drone_allocations.get(segment_id, [])
         allocation = max(allocations, key=lambda item: float(item.get("drones", 0) or 0), default=None)
@@ -186,6 +201,102 @@ def export_schedule(value: dict[str, Any], template: dict[str, Any] | None = Non
     }
 
 
+def _maa_room_entry(entry: dict[str, Any]) -> dict[str, Any]:
+    """Keep only fields understood by MAA's custom-base schedule format."""
+    if "operatorsA" in entry:
+        return {"skip": bool(entry.get("skip", False)), "operatorsA": list(entry["operatorsA"]), "operatorsB": list(entry["operatorsB"])}
+    exported: dict[str, Any] = {
+        "skip": bool(entry.get("skip", False)),
+        "operators": [str(name) for name in entry.get("operators") or []],
+        "sort": bool(entry.get("sort", False)),
+        "autofill": bool(entry.get("autofill", False)),
+    }
+    if "product" in entry:
+        exported["product"] = entry.get("product")
+    return exported
+
+
+def convert_schedule_to_maa(schedule: dict[str, Any]) -> dict[str, Any]:
+    """Project a formal schedule.json onto MAA's importable JSON shape.
+
+    MAA does not use the repository-only metadata fields (author, id,
+    scheduleType, and description_post). Keeping this as a projection lets
+    the formal schedule remain available for audit and deterministic checks.
+    """
+    plans = schedule.get("plans") or []
+    if not isinstance(plans, list) or not plans:
+        raise ValueError("schedule.json 缺少非空 plans 数组")
+
+    maa_plans: list[dict[str, Any]] = []
+    for index, source_plan in enumerate(plans, 1):
+        if not isinstance(source_plan, dict):
+            raise ValueError(f"第 {index} 班不是对象")
+        source_rooms = source_plan.get("rooms") or {}
+        if not isinstance(source_rooms, dict):
+            raise ValueError(f"第 {index} 班 rooms 不是对象")
+        rooms: dict[str, list[dict[str, Any]]] = {}
+        for room_key, entries in source_rooms.items():
+            if not isinstance(entries, list):
+                raise ValueError(f"第 {index} 班 rooms.{room_key} 不是数组")
+            rooms[str(room_key)] = [_maa_room_entry(entry) for entry in entries]
+
+        maa_plan = {
+            "name": str(source_plan.get("name") or f"第{index:02d}班"),
+            "description": str(source_plan.get("description") or ""),
+            "Fiammetta": dict(source_plan.get("Fiammetta") or {
+                "enable": False, "target": "", "order": "pre",
+            }),
+            "drones": dict(source_plan.get("drones") or {
+                "room": "trading", "index": 1, "enable": False, "order": "pre",
+            }),
+            "rooms": rooms,
+        }
+        maa_plans.append(maa_plan)
+
+    return {
+        "description": str(schedule.get("description") or ""),
+        "planTimes": str(schedule.get("planTimes") or f"{len(maa_plans)}班"),
+        "plans": maa_plans,
+        "title": str(schedule.get("title") or "明日方舟基建排班"),
+    }
+
+
+def export_maa_schedule(value: dict[str, Any], template: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Export a structured result or formal schedule in MAA format."""
+    if isinstance(value.get("plans"), list) and value.get("plans"):
+        return convert_schedule_to_maa(value)
+    return convert_schedule_to_maa(export_schedule(value, template))
+
+
+def validate_maa_schedule(value: dict[str, Any]) -> list[str]:
+    """Return structural errors for an MAA custom-base schedule."""
+    errors: list[str] = []
+    required = {"description", "planTimes", "plans", "title"}
+    missing = sorted(required - set(value))
+    if missing:
+        return [f"缺少 MAA 顶层字段: {missing}"]
+    plans = value.get("plans")
+    if not isinstance(plans, list) or not plans:
+        return ["MAA plans 必须是非空数组"]
+    expected_rooms = {"trading", "manufacture", "power", "dormitory", "control", "meeting", "hire", "processing"}
+    for index, plan in enumerate(plans, 1):
+        if not isinstance(plan, dict):
+            errors.append(f"第 {index} 班不是对象")
+            continue
+        missing_plan = sorted(set(MAA_PLAN_KEYS) - set(plan))
+        if missing_plan:
+            errors.append(f"第 {index} 班缺少字段: {missing_plan}")
+        rooms = plan.get("rooms") or {}
+        if set(rooms) - {"recycle", "training"} != expected_rooms:
+            errors.append(f"第 {index} 班 rooms 键不完整")
+    return errors
+
+
+def is_maa_schedule(value: dict[str, Any]) -> bool:
+    """Identify the compact MAA projection by its required top-level shape."""
+    return "scheduleType" not in value and isinstance(value.get("plans"), list)
+
+
 def validate_exported_schedule(value: dict[str, Any]) -> list[str]:
     """Return structural errors for one template-compatible schedule."""
     errors: list[str] = []
@@ -202,7 +313,7 @@ def validate_exported_schedule(value: dict[str, Any]) -> list[str]:
     room_keys = {"trading", "manufacture", "power", "dormitory", "control", "meeting", "hire", "processing"}
     for index, plan in enumerate(plans, 1):
         rooms = plan.get("rooms") or {}
-        if set(rooms) != room_keys:
+        if set(rooms) - {"recycle", "training"} != room_keys:
             errors.append(f"第 {index} 班 rooms 键不完整")
             continue
         for key, expected in room_counts.items():
@@ -214,7 +325,7 @@ def validate_exported_schedule(value: dict[str, Any]) -> list[str]:
 def validate_schedule_matches_result(result: dict[str, Any], schedule: dict[str, Any]) -> list[str]:
     """Require the delivered schedule to be the deterministic export of result."""
     try:
-        expected = export_schedule(result)
+        expected = export_maa_schedule(result) if is_maa_schedule(schedule) else export_schedule(result)
     except (KeyError, TypeError, ValueError) as exc:
         return [f"result.json 无法确定性导出排班: {exc}"]
     if schedule == expected:
@@ -245,9 +356,15 @@ def main() -> int:
     parser.add_argument("input", help="result.json、solver-result.json 或独立 schema 4 plan")
     parser.add_argument("--template", default=str(ASSET_TEMPLATE))
     parser.add_argument("--output", required=True)
+    parser.add_argument("--format", choices=("formal", "maa"), default="formal")
     args = parser.parse_args()
-    exported = export_schedule(read_json(args.input), read_json(args.template))
-    errors = validate_exported_schedule(exported)
+    source = read_json(args.input)
+    exported = (
+        export_maa_schedule(source, read_json(args.template))
+        if args.format == "maa"
+        else export_schedule(source, read_json(args.template))
+    )
+    errors = validate_maa_schedule(exported) if args.format == "maa" else validate_exported_schedule(exported)
     if errors:
         raise ValueError("；".join(errors))
     write_json(args.output, exported)

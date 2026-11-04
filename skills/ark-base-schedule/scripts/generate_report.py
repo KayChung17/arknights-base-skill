@@ -289,10 +289,22 @@ def _upgrade_report(value: dict[str, Any]) -> str:
 
 
 def generate_report(value: dict[str, Any]) -> str:
+    solver_result = (value.get("selected") or {}).get("solver_result") or value
+    simulation = (solver_result.get("selected_solution") or {}).get("simulation") or {}
+    recycle = simulation.get("recycle_station")
+    extra = ""
+    if recycle:
+        extra = (
+            "\n## 回收站\n\n"
+            f"- 等级：{recycle['level']}；稳态材料转化：{_n(recycle['expected_materials_per_day'], 4)} 件/日。\n"
+            "- 跨日保留未完成进度；材料种类及保底池使用当前游戏随机规则，报告只计转化件数。\n"
+            f"- 每日投入材料（物品 ID → 数量）：{recycle['boost_timeline']['daily_inputs']}。\n"
+            f"- 材料估值收益：{_n(recycle['economic_utility_lmd_per_day'])} 等价龙门币/日，计入独立机会成本账。\n"
+        )
     if value.get("search_type") == "outer_layout_configuration_plus_inner_hybrid_schedule_solver":
-        return _layout_report(value)
+        return _layout_report(value) + extra
     if value.get("result_type") == "hybrid_schedule_solution":
-        return _solver_report(value)
+        return _solver_report(value) + extra
     if value.get("search_type") == "current_vs_owned_max_base_skill_ceiling_vs_targeted_unlocks":
         return _upgrade_report(value)
     return "# 结果报告\n\n当前JSON类型尚无专用渲染器。\n"

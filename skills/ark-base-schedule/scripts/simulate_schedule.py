@@ -42,6 +42,7 @@ from optimizer_common import (
     write_json,
 )
 from right_side_schedule import FACILITIES as RIGHT_SIDE_FACILITIES, assignments_for_context
+from recycle_model import boost_timeline, recycle_metrics, recycle_summary, station_config
 
 
 def _effective_bonus(result: dict[str, Any], fallback: float = 0.0) -> float:
@@ -197,9 +198,14 @@ def simulate_assignment(
     rooms = context_rooms(context)
     roster = {item["name"]: item for item in context_roster(context)}
     lookup = _combo_lookup(library)
+    fixed_dorm_occupants: dict[tuple[str, str], set[str]] = {}
     by_segment: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for item in assignment:
         by_segment[item["segment_id"]].append(item)
+        if rooms[item["room_id"]]["facility_id"] == "dormitory":
+            fixed_dorm_occupants[(item["segment_id"], item["room_id"])] = {
+                op["name"] for op in lookup[(item["room_id"], item["combination_id"])]["operators"]
+            }
     allocations_by_segment = _normalise_drone_allocations(drone_allocations)
 
     inventory_by_node = {
@@ -212,6 +218,7 @@ def simulate_assignment(
     }
 
     room_results: list[dict[str, Any]] = []
+    recycle_boosts = boost_timeline(context) if int(station_config(context).get("level", 0)) else None
     natural_aggregate: dict[str, float] = defaultdict(float)
     drone_aggregate: dict[str, float] = defaultdict(float)
     aggregate_fixed: dict[str, float] = defaultdict(float)
@@ -241,7 +248,7 @@ def simulate_assignment(
     base_state = context.get("base_state") or {}
     dormitory_levels = list(base_state.get("dormitory_levels") or [1, 1, 1, 1])
     facility_level_sum = (
-        sum(int(value.get("level", 0) or 0) for value in rooms.values())
+        sum(int(value.get("level", 0) or 0) for value in rooms.values() if value["facility_id"] not in {"workshop", "training_room", "dormitory"})
         + sum(int(value or 0) for value in dormitory_levels)
         + sum(int(value or 0) for value in (base_state.get("right_side_levels") or {}).values())
     )
@@ -281,8 +288,12 @@ def simulate_assignment(
                     assigned_room_id=output_key,
                 )
                 all_operators.append(base)
-        working_names = {item["name"] for item in all_operators}
+        working_names = {item["name"] for item in all_operators if item["assigned_facility"] != "dormitory"}
         segment_dorm_recovery: dict[str, float] = {}
+        from dormitory_planner import dormitory_base_recovery
+        for op in all_operators:
+            if op["assigned_facility"] == "dormitory":
+                segment_dorm_recovery[op["name"]] = dormitory_base_recovery(rooms[op["assigned_room_id"]]["level"])
         for dormitory in dormitory_assignments_by_segment.get(segment.segment_id, []):
             for name in dormitory.get("operators") or []:
                 if name in {item["name"] for item in all_operators} or name not in roster:
@@ -318,7 +329,9 @@ def simulate_assignment(
                 trade_queue_products[room_id] = active_product
             selected_combo_by_segment_room[(segment.segment_id, room_id)] = combo
             operators = combo.get("operators") or []
-            if room["facility_id"] in {"trading_post", "factory", "power_plant", "control_center"}:
+            if room["facility_id"] in {"workshop", "training_room", "dormitory"}:
+                calculated = {"paper_bonus_pct": 0.0, "warnings": []}
+            elif room["facility_id"] in {"trading_post", "factory", "power_plant", "control_center", "recycle_station"}:
                 calculator = EfficiencyCalculator(
                     room["facility_id"],
                     operators,
@@ -349,11 +362,16 @@ def simulate_assignment(
             fallback_bonus = float((combo.get("efficiency_result") or {}).get("estimated_efficiency_bonus_pct", 0) or 0)
             trade_queue_result = None
 
-            if not operators and room["facility_id"] in {"factory", "trading_post", "power_plant", "control_center"}:
+            if room["facility_id"] in {"workshop", "training_room", "dormitory"}:
+                metrics_per_hour = {}
+            elif not operators and room["facility_id"] in {"factory", "trading_post", "power_plant", "control_center"}:
                 # Production, order acquisition, and staffed power-plant bonuses
                 # require at least one working operator. The room still exists
                 # for electricity/layout purposes, but contributes no output.
                 metrics_per_hour = {}
+            elif room["facility_id"] == "recycle_station":
+                boost_hours = recycle_boosts["events"][segment.segment_id]["boost_hours"]
+                metrics_per_hour = recycle_metrics(calculated, boost_fraction=boost_hours / segment.hours)
             elif room["facility_id"] == "power_plant":
                 # Recovery is one global process. Each occupied plant adds +5%
                 # plus its operator skill; the base 10 drones/hour is counted
@@ -655,6 +673,7 @@ def simulate_assignment(
         ambience=(context.get("base_state") or {}).get("dormitory_ambience"),
         max_morale=max_morale,
         support_weights=dormitory_support_weights,
+        fixed_occupants=fixed_dorm_occupants,
     ) if require_dormitory_cycle else {
         "enabled": False,
         "feasible": True,
@@ -691,6 +710,9 @@ def simulate_assignment(
     score_metrics["fixed_lmd"] = aggregate_fixed.get("fixed_lmd_per_trigger", 0.0)
     score_metrics["continuity"] = float(continuity_matches)
     actual_score = metric_score(score_metrics, objective_profile(context))
+    recycle = recycle_summary(context, float(aggregate.get("recycle_material", 0.0))) if recycle_boosts else None
+    if recycle:
+        actual_score -= recycle["input_opportunity_cost_lmd_per_day"]
 
     shard_balance = aggregate.get("orundum_shard", 0.0) - aggregate.get("orundum_shard_consumption", 0.0)
     net_lmd_balance = aggregate.get("lmd", 0.0) - aggregate.get("lmd_cost", 0.0)
@@ -815,6 +837,7 @@ def simulate_assignment(
         "actual_objective_score": actual_score,
         "objective_weights": objective_profile(context),
         "aggregate_metrics": dict(aggregate),
+        "recycle_station": recycle,
         "natural_metrics": dict(natural_aggregate),
         "drone_metrics": dict(drone_aggregate),
         "aggregate_fixed_metrics": dict(aggregate_fixed),

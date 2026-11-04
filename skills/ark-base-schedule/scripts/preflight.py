@@ -312,6 +312,16 @@ def preflight_project(config_path: str | Path, *, strict: bool = True) -> dict[s
             conflicts.append({"path": "/objective/online_schedule", "code": "invalid_candidate_grid", "message": str(exc)})
 
     objective_goal_text = str((_get(config, "/objective/goal") or ""))
+    if _has(config, "/base_state/recycle_station"):
+        from recycle_model import validate_station
+        from timeline_utils import build_operation_timeline
+        times = _get(config, "/objective/online_times")
+        if isinstance(times, list) and times and all(isinstance(time, str) and TIME_RE.match(time) for time in times):
+            try:
+                _, segments = build_operation_timeline(times)
+                validate_station({**config, "segment_template": segments})
+            except (ValueError, TypeError, AttributeError) as exc:
+                conflicts.append({"path": "/base_state/recycle_station", "code": "invalid_recycle_station", "message": str(exc)})
     max_orundum_trading_posts = _get(config, "/objective/max_orundum_trading_posts")
     max_shard_factories = _get(config, "/objective/max_shard_factories")
     allow_zero_orundum = bool(_get(config, "/objective/allow_zero_orundum") or False)

@@ -34,6 +34,15 @@
     "derivation": "制造2份源石碎片的固定龙门币成本为3200，贸易站交付2份源石碎片获得20合成玉。"
   },
   "facilities": {
+    "recycle_station": {
+      "display_name": "回收站",
+      "optimization_supported": true,
+      "capacity": 2,
+      "level_capacities": {"1": 1, "2": 2, "3": 2},
+      "power_consumption": 0,
+      "unstaffed_production": true,
+      "can_level_down": false
+    },
     "trading_post": {
       "display_name": "贸易站",
       "capacity": 3,
@@ -121,6 +130,14 @@
     }
   },
   "products": {
+    "support_presence": {
+      "display_name": "联动挂件进驻",
+      "facility": "workshop"
+    },
+    "recycle_material": {
+      "display_name": "回收材料",
+      "facility": "recycle_station"
+    },
     "lmd_order": {
       "display_name": "龙门币订单",
       "facility": "trading_post"

@@ -77,7 +77,15 @@ def context_segments(context: dict[str, Any]) -> list[Segment]:
 
 
 def context_rooms(context: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    rooms = (context.get("facility_configuration") or {}).get("rooms") or {}
+    from recycle_model import validate_station
+    validate_station(context)
+    rooms = dict((context.get("facility_configuration") or {}).get("rooms") or {})
+    from support_slots import add_support_rooms
+    add_support_rooms(context, rooms)
+    recycle = (context.get("base_state") or {}).get("recycle_station") or {}
+    if int(recycle.get("level", 0)) > 0 and not any(room.get("facility_id") == "recycle_station" for room in rooms.values()):
+        rooms["recycle_station"] = {"facility_id": "recycle_station", "level": int(recycle["level"]),
+                                    "product_id": "recycle_material"}
     if not rooms:
         raise ValueError("decision context 缺少 facility_configuration.rooms")
     mechanics = load_mechanics()
@@ -90,6 +98,9 @@ def context_rooms(context: dict[str, Any]) -> dict[str, dict[str, Any]]:
         facility_record = facilities.get(facility, {})
         level_caps = facility_record.get("level_capacities", {})
         capacity = int(level_caps.get(str(level), facility_record.get("capacity", 1)))
+        trainees = set((context.get("base_state") or {}).get("training_room_trainees") or [])
+        if facility == "training_room" and not trainees:
+            capacity = 1
         normalized[room_id] = {
             "room_id": room_id,
             "facility_id": facility,
@@ -98,6 +109,8 @@ def context_rooms(context: dict[str, Any]) -> dict[str, dict[str, Any]]:
             "capacity": capacity,
         }
         product_options = [str(value) for value in (room.get("product_options") or []) if value]
+        if facility == "training_room":
+            normalized[room_id]["trainee_names"] = sorted(trainees)
         if product_options:
             normalized[room_id]["product_options"] = list(dict.fromkeys(product_options))
     return normalized
@@ -154,6 +167,8 @@ def eligible_operators(
             )
             external_map[key] = evidence
 
+    from support_slots import PASSIVE_FACILITIES, support_candidates
+    support = support_candidates(context).get(facility_id, set()) if facility_id in PASSIVE_FACILITIES else set()
     eligible: list[dict[str, Any]] = []
     for op in roster:
         record = index.get(op["name"])
@@ -170,9 +185,9 @@ def eligible_operators(
                 local_skills.append(skill)
         external_key = (op["name"], facility_id, product_id)
         evidence = external_map.get(external_key)
-        if local_skills or evidence:
+        if (facility_id in PASSIVE_FACILITIES and op["name"] in support) or (facility_id not in PASSIVE_FACILITIES and (local_skills or evidence or (facility_id == "recycle_station" and record))):
             copy = dict(op)
-            copy["skill_source"] = "local_versioned_data" if local_skills else "verified_external_evidence"
+            copy["skill_source"] = "local_versioned_data" if local_skills or facility_id == "recycle_station" else "verified_external_evidence"
             copy["external_evidence"] = evidence
             eligible.append(copy)
     return eligible
@@ -285,6 +300,11 @@ def objective_profile(context: dict[str, Any]) -> dict[str, float]:
             "orirock_cube_consumption": 0.0,
         },
     }
+    recycle = (context.get("base_state") or {}).get("recycle_station") or {}
+    # Explicit material valuation enables economic comparisons with other rooms.
+    # Unvalued output is improved lexicographically after the primary solve.
+    for profile in profiles.values():
+        profile["recycle_material"] = float(recycle.get("material_value_lmd", 0.0))
     if priority in profiles:
         return profiles[priority]
     if goal in {"all_origin", "max_origin"}:

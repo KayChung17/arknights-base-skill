@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "retrieved_at": "2026-11-04",
+  "base_hours_per_material": 48,
+  "base_bonus_pct_by_level": {"1": 0, "2": 0, "3": 20},
+  "warehouse_capacity_by_level": {"1": 5, "2": 10, "3": 10},
+  "staffing_bonus_pct_per_operator": 1,
+  "boost_bonus_pct": 50,
+  "boost_limit_hours": 96,
+  "input_duration_hours": {
+    "30063": 4.5, "30103": 4.5, "31083": 4.5, "31103": 4.5, "31113": 4.5,
+    "31063": 4, "31073": 4,
+    "30093": 3.5, "31013": 3.5, "31043": 3.5, "31053": 3.5, "31093": 3.5,
+    "30083": 3, "30043": 3, "30053": 3, "31023": 3, "31033": 3,
+    "30073": 2.5, "30023": 2.5, "30033": 2.5, "30013": 2
+  },
+  "sources": [
+    "https://prts.wiki/w/罗德岛基建/回收站",
+    "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json"
+  ]
+}

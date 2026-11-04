@@ -12,7 +12,12 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from export_schedule_template import validate_exported_schedule, validate_schedule_matches_result
+from export_schedule_template import (
+    is_maa_schedule,
+    validate_exported_schedule,
+    validate_maa_schedule,
+    validate_schedule_matches_result,
+)
 
 CORE_FILES = (
     "preflight.json",
@@ -252,8 +257,9 @@ def verify_output(
         value = summary.get(key)
         _check(checks, f"summary_path:{key}", bool(value) and Path(value).is_file(), f"summary.{key} 必须指向存在的文件。")
 
-    schedule_errors = validate_exported_schedule(schedule)
-    _check(checks, "schedule_template_contract", not schedule_errors, f"schedule.json 必须兼容 assets/template.json: {schedule_errors}")
+    schedule_errors = validate_maa_schedule(schedule) if is_maa_schedule(schedule) else validate_exported_schedule(schedule)
+    schedule_format = "MAA" if is_maa_schedule(schedule) else "assets/template.json"
+    _check(checks, "schedule_template_contract", not schedule_errors, f"schedule.json 必须兼容 {schedule_format}: {schedule_errors}")
     consistency_errors = validate_schedule_matches_result(result, schedule)
     project_output = isinstance(result.get("project"), dict)
     _check(

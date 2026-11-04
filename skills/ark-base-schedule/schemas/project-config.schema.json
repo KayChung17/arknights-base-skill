@@ -74,6 +74,7 @@
       "required": ["dormitory_levels"],
       "properties": {
         "drone_capacity": {"type": "number", "minimum": 0},
+        "recycle_station": {"$ref": "#/$defs/recycleStation"},
         "initial_drone_stock": {"type": "number", "minimum": 0},
         "inventory": {
           "type": "object",
@@ -116,6 +117,8 @@
             "workshop": {"type": "integer", "minimum": 1, "maximum": 3}
           }
         },
+        "training_room_active": {"type": "boolean", "default": false, "description": "正在专精时设为true，关闭训练室自动挂件位"},
+        "training_room_trainees": {"type": "array", "items": {"type": "string"}, "uniqueItems": true, "description": "已确认精二且仍有未专精满技能、可进驻空闲训练位的干员"},
         "right_side_levels_confirmed": {"const": true}
       },
       "additionalProperties": true
@@ -149,6 +152,7 @@
         "max_proxy_attempts": {"type": "integer", "minimum": 1},
         "top_solutions": {"type": "integer", "minimum": 1},
         "mip_rel_gap": {"type": "number", "minimum": 0},
+        "parallel_candidate_workers": {"type": "integer", "minimum": 0, "maximum": 32, "description": "候选枚举进程数；0 按 CPU 自动选择，最多 4；1 为串行"},
         "lmd_proxy_floor_slack": {"type": "number", "minimum": 0}
         ,"proxy_shard_consumption_factor": {"type": "number", "minimum": 1}
         ,"proxy_gold_consumption_factor": {"type": "number", "minimum": 1}
@@ -202,6 +206,20 @@
     "facility_configuration": {"type": "object"}
   },
   "$defs": {
+    "recycleStation": {
+      "type": "object",
+      "required": ["level"],
+      "properties": {
+        "level": {"type": "integer", "minimum": 0, "maximum": 3},
+        "material_value_lmd": {"type": "number", "minimum": 0},
+        "input_values_lmd": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0}},
+        "boost_inputs": {
+          "type": "object",
+          "additionalProperties": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}}
+        }
+      },
+      "additionalProperties": false
+    },
     "economicValues": {
       "type": "object",
       "properties": {

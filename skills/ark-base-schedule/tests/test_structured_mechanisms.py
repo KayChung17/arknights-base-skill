@@ -25,6 +25,27 @@ from data_loader import load_operator_data
 
 
 class StructuredMechanismTests(unittest.TestCase):
+    def test_nasti_rhine_count_requires_base_placement(self):
+        nasti = self.assigned("娜斯提", 2, "factory")
+        operators = [nasti, self.assigned("多萝西", 2, "dormitory"),
+                     self.assigned("缪尔赛思", 2, "activity_room"),
+                     {"name": "白面鸮", "elite": 2, "level": 80}]
+        result = EfficiencyCalculator("factory", [nasti], "pure_gold", global_operators=operators).compute()
+        self.assertEqual(result["paper_bonus_pct"], 31)
+        skill = next(s for s in operator_index()["娜斯提"]["skills"] if s["skill_name"] == "造价高昂")
+        self.assertEqual(skill_model_status(skill), "structured")
+
+    def test_tocka_source_slot_upgrade_replaces_lower_skill(self):
+        record = operator_index()["冻河"]
+        e0 = select_available_skills(record, "trading_post", 0, "lmd_order", 1)
+        e2 = select_available_skills(record, "trading_post", 2, "lmd_order", 1)
+        self.assertEqual([s["skill_name"] for s in e0], ["“无用的人脉”"])
+        self.assertEqual([s["skill_name"] for s in e2], ["“真有用？”"])
+        room = [self.assigned("冻河", 2, "trading_post"), self.assigned("空爆", 0, "trading_post"), self.assigned("月见夜", 0, "trading_post")]
+        result = EfficiencyCalculator("trading_post", room, "lmd_order").compute()
+        detail = next(d for d in result["operator_details"] if d["name"] == "冻河")
+        self.assertIn("+40%", "；".join(detail["notes"]))
+
     @staticmethod
     def assigned(name: str, elite: int, facility: str) -> dict:
         return {"name": name, "elite": elite, "level": 90, "assigned_facility": facility}

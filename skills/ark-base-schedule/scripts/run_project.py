@@ -15,7 +15,7 @@ from typing import Any
 from audit_result import audit_result
 from build_combinations import build_library
 from coverage_report import build_coverage_report, build_relevant_unmodeled_report
-from export_schedule_template import export_schedule
+from export_schedule_template import export_maa_schedule, export_schedule
 from generate_report import generate_report
 from layout_profiles import facility_configuration_power_summary, fixed_right_power_consumption
 from normalize_input import build_decision_packet
@@ -51,6 +51,7 @@ def _solver_options(config: dict[str, Any]) -> dict[str, Any]:
         "time_limit": float(search.get("time_limit_seconds", 12.0)),
         "max_proxy_attempts": int(search.get("max_proxy_attempts", 4)),
         "mip_rel_gap": float(search.get("mip_rel_gap", 0.01)),
+        "parallel_candidate_workers": int(search.get("parallel_candidate_workers", 0)),
     }
 
 
@@ -96,6 +97,9 @@ def _layout_kwargs(config: dict[str, Any], roster: Path) -> dict[str, Any]:
         "opportunity_postprocess_max_iterations": int(search.get("opportunity_postprocess_max_iterations", 4)),
         "operator_overrides": config.get("operator_overrides"),
         "right_side_schedule": config["right_side_schedule"],
+        "recycle_station": dict(base_state.get("recycle_station") or {}),
+        "training_room_active": bool(base_state.get("training_room_active", False)),
+        "training_room_trainees": list(base_state.get("training_room_trainees") or []),
         "shard_balance_policy": dict(balance_policy.get("originium_shard") or {"mode": "hard"}),
         "gold_balance_policy": dict(balance_policy.get("pure_gold") or {"mode": "hard"}),
         "allow_product_switching": bool(search.get("allow_product_switching", True)),
@@ -297,7 +301,10 @@ def run_project(
     output_dir: str | Path | None = None,
     strict_input: bool = True,
     auto_verify: bool = True,
+    schedule_format: str = "maa",
 ) -> dict[str, Any]:
+    if schedule_format not in {"maa", "formal"}:
+        raise ValueError("schedule_format 必须是 maa 或 formal")
     path = Path(config_path).resolve()
     preflight = preflight_project(path, strict=strict_input)
     config = preflight["resolved_config"]
@@ -509,7 +516,8 @@ def run_project(
     write_json(coverage_path, coverage)
     write_json(pareto_path, pareto)
     write_json(config_copy, resolved)
-    write_json(schedule_path, export_schedule(result))
+    schedule = export_maa_schedule(result) if schedule_format == "maa" else export_schedule(result)
+    write_json(schedule_path, schedule)
     report_path.write_text(report, encoding="utf-8")
     summary = {
         "project_name": result["project"]["name"],
@@ -565,6 +573,7 @@ def main() -> int:
     mode.add_argument("--strict-input", action="store_true", default=True)
     mode.add_argument("--allow-defaults", action="store_true")
     parser.add_argument("--skip-verify", action="store_true")
+    parser.add_argument("--schedule-format", choices=("maa", "formal"), default="maa")
     args = parser.parse_args()
     try:
         summary = run_project(
@@ -572,6 +581,7 @@ def main() -> int:
             output_dir=args.output_dir,
             strict_input=not args.allow_defaults,
             auto_verify=not args.skip_verify,
+            schedule_format=args.schedule_format,
         )
     except PreflightError as exc:
         print(json.dumps(exc.report, ensure_ascii=False, indent=2))

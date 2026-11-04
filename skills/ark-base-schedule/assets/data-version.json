@@ -2,10 +2,10 @@
   "schema_version": 1,
   "source_type": "full_operator_skill_table_with_structured_overlay",
   "source_file": "skills_parsed.txt",
-  "retrieved_at": "2026-08-01",
-  "data_version": "2026-08-01-full-skills-parsed-424-v13",
-  "canonical_operator_count": 424,
-  "canonical_skill_count": 911,
+  "retrieved_at": "2026-11-04",
+  "data_version": "2026-11-04-gamedata-438-v16-recycle",
+  "canonical_operator_count": 438,
+  "canonical_skill_count": 944,
   "personal_roster_state_removed": true,
   "sources": [
     {
@@ -73,7 +73,13 @@
       "url": "https://prts.wiki/w/%E7%8F%8A%E6%AF%94",
       "retrieved_at": "2026-08-01",
       "scope": "哪里都是兔子洞、前任金牌接线员、被忽视的天赋、迟到前六分钟的解锁阶段与设施"
+    },
+    {
+      "name": "ArknightsGameData 国服技能增补",
+      "url": "https://github.com/Kengxxiao/ArknightsGameData/blob/bffe31bf66739842f99b457327066c695e2af389/zh_CN/gamedata/excel/building_data.json",
+      "retrieved_at": "2026-11-04",
+      "scope": "只追加缺失干员；技能槽与解锁条件来自 buffChar，未实现设施和条件收益见增补报告"
     }
   ],
-  "notes": "The canonical catalog is built from the full skills_parsed.txt table. Personal roster ownership and progression remain separate inputs. Structured overlays preserve explicit effects, variant groups and special rules for complex mechanics."
+  "notes": "Full skill table with structured overlays and append-only game-data supplements through 2026-11-04. Account ownership and progression remain separate inputs."
 }

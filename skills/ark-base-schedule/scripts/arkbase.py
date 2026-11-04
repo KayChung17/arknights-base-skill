@@ -22,6 +22,7 @@ def main() -> int:
     run_mode.add_argument("--strict-input", action="store_true", default=True, help="缺少关键输入时停止，默认启用")
     run_mode.add_argument("--allow-defaults", action="store_true", help="使用配置中明确授权的仓库默认值")
     run.add_argument("--skip-verify", action="store_true", help="仅供调试，不生成发布级验证结论")
+    run.add_argument("--schedule-format", choices=("maa", "formal"), default="maa", help="schedule.json 输出格式，默认为 MAA")
 
     preflight = sub.add_parser("preflight", help="检查输入完整性并生成解析配置")
     preflight.add_argument("config")
@@ -59,6 +60,7 @@ def main() -> int:
                 output_dir=args.output_dir,
                 strict_input=not args.allow_defaults,
                 auto_verify=not args.skip_verify,
+                schedule_format=args.schedule_format,
             )
         except PreflightError as exc:
             print(json.dumps(exc.report, ensure_ascii=False, indent=2))

@@ -13,6 +13,7 @@ schedule.json
 ```bash
 python skills/ark-base-schedule/scripts/export_schedule_template.py \
   output/old-run/result.json \
+  --format maa \
   --output output/old-run/schedule.json
 ```
 
@@ -63,5 +64,5 @@ python skills/ark-base-schedule/scripts/export_schedule_template.py \
 
 - 经验制造站会在主资源指标保持或改善的前提下继续提高经验产量。
 - 选中干员的未结构化技能按实际进驻设施判断。
-- 2.0 验证器要求 `schedule.json` 存在且兼容模板。
+- 2.0 验证器要求 `schedule.json` 存在且符合 MAA 排班结构；需要旧版正式模板结构时可使用 `--schedule-format formal`。
 - `finite_days` 仍处于显式阻断状态；稳态项目继续使用 `horizon.mode: steady_state`。

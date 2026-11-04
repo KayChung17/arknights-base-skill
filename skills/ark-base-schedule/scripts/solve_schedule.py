@@ -14,12 +14,13 @@ import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import csc_matrix, hstack
 
-from build_combinations import build_library
+from build_combinations import build_library, build_room_combinations
 from build_model import _solver_settings, build_milp
 from reproducibility import build_manifest, canonical_json_hash
 
 from optimizer_common import (
     context_rooms,
+    context_roster,
     context_segments,
     read_json,
     stable_id,
@@ -29,6 +30,7 @@ from optimizer_common import (
 from simulate_schedule import simulate_assignment
 from timeline_utils import rotation_analysis
 from right_side_schedule import fixed_work_by_segment
+from support_slots import support_candidates
 
 
 class ScheduleSolveError(RuntimeError):
@@ -87,6 +89,11 @@ def _reduced_combination_library(
                     add(combo)
                     preserved_bundles.update(bundle_ids)
             add(next((combo for combo in combos if int(combo.get("staffed_slots", 0) or 0) == 0), None))
+            # Keep minimum occupancy when reducing a library for feasibility.
+            # Otherwise the fallback can recreate the same staffing shortage.
+            for combo in combos:
+                if int(combo.get("staffed_slots", 0)) <= 1:
+                    add(combo)
             remaining_slots = max(0, target - len(selected))
             if remaining_slots:
                 stride = max(1, len(combos) // remaining_slots)
@@ -380,6 +387,8 @@ def _battle_record_exp(simulation: dict[str, Any]) -> float:
 
 def _primary_metrics_not_worse(before: dict[str, Any], after: dict[str, Any]) -> bool:
     pairs = (
+        ((before.get("aggregate_metrics") or {}).get("recycle_material", 0.0), (after.get("aggregate_metrics") or {}).get("recycle_material", 0.0)),
+        ((before.get("aggregate_metrics") or {}).get("battle_record_exp", 0.0), (after.get("aggregate_metrics") or {}).get("battle_record_exp", 0.0)),
         ((before.get("aggregate_metrics") or {}).get("orundum", 0.0), (after.get("aggregate_metrics") or {}).get("orundum", 0.0)),
         (before.get("net_lmd_balance", 0.0), after.get("net_lmd_balance", 0.0)),
         (before.get("orundum_shard_balance", 0.0), after.get("orundum_shard_balance", 0.0)),
@@ -397,7 +406,7 @@ def _apply_free_secondary_improvements(
     drone_inventory: list[dict[str, Any]],
     drone_waste: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]:
-    """Lexicographically improve battle-record output without reducing primary metrics."""
+    """Improve experience and recycling without reducing the other daily outputs."""
     current_assignments = [dict(item) for item in assignments]
     current_simulation = simulation
     drone_rooms = {(str(item.get("segment_id")), str(item.get("room_id"))) for item in drone_allocations}
@@ -418,7 +427,8 @@ def _apply_free_secondary_improvements(
             segment_id, room_id = key
             room_result = (library.get("rooms") or {}).get(room_id) or {}
             room = room_result.get("room") or {}
-            if room.get("facility_id") != "factory" or room.get("product_id") != "battle_record":
+            metric = "recycle_material" if room.get("facility_id") == "recycle_station" else "battle_record_exp"
+            if metric == "battle_record_exp" and (room.get("facility_id") != "factory" or room.get("product_id") != "battle_record"):
                 continue
             if key in drone_rooms:
                 continue
@@ -428,13 +438,33 @@ def _apply_free_secondary_improvements(
                 continue
             current_names = {str(op.get("name")) for op in current_combo.get("operators") or []}
             busy_elsewhere = selected_ops.get(segment_id, set()) - current_names
+            busy_elsewhere |= fixed_work_by_segment(context).get(segment_id, set())
+            if room.get("facility_id") == "recycle_station" and len(current_names) < int(room["capacity"]):
+                # A truncated production pool can contain only workers already
+                # occupied elsewhere. Try idle roster members directly instead
+                # of expanding every two-person tuple in the whole roster.
+                known_ids = {combo["combination_id"] for combo in combos}
+                for operator in context_roster(context):
+                    if operator["name"] in busy_elsewhere | current_names:
+                        continue
+                    crew = [*current_combo["operators"], operator]
+                    extra = build_room_combinations(
+                        {**context, "roster": crew}, room, top_k=4,
+                        operator_pool_size=int(room["capacity"]),
+                    )
+                    for candidate in extra["combinations"]:
+                        if len(candidate["operators"]) == len(crew) and candidate["combination_id"] not in known_ids:
+                            combos.append(candidate)
+                            known_ids.add(candidate["combination_id"])
+                            room_result["kept_count"] = len(combos)
+                            room_result["postprocess_added_count"] = int(room_result.get("postprocess_added_count", 0)) + 1
             alternatives = sorted(
                 combos,
-                key=lambda combo: -float((combo.get("metrics_per_hour") or {}).get("battle_record_exp", 0.0) or 0.0),
+                key=lambda combo: -float((combo.get("metrics_per_hour") or {}).get(metric, 0.0) or 0.0),
             )
             for alternative in alternatives:
-                old_rate = float((current_combo.get("metrics_per_hour") or {}).get("battle_record_exp", 0.0) or 0.0)
-                new_rate = float((alternative.get("metrics_per_hour") or {}).get("battle_record_exp", 0.0) or 0.0)
+                old_rate = float((current_combo.get("metrics_per_hour") or {}).get(metric, 0.0) or 0.0)
+                new_rate = float((alternative.get("metrics_per_hour") or {}).get(metric, 0.0) or 0.0)
                 if new_rate <= old_rate + 1e-9:
                     break
                 alternative_names = {str(op.get("name")) for op in alternative.get("operators") or []}
@@ -448,19 +478,22 @@ def _apply_free_secondary_improvements(
                 candidate_simulation = simulate_assignment(
                     context, library, mutated, drone_allocations, drone_inventory, drone_waste,
                 )
+                if not _assignments_respect_exclusivity(context, library, mutated):
+                    continue
                 if _simulation_constraint_violations(context, candidate_simulation):
                     continue
                 if any(float((state or {}).get("minimum", 0.0) or 0.0) < -1e-6 for state in (candidate_simulation.get("morale") or {}).values()):
                     continue
                 if not _primary_metrics_not_worse(current_simulation, candidate_simulation):
                     continue
-                gain = _battle_record_exp(candidate_simulation) - _battle_record_exp(current_simulation)
+                gain = _metric_value(candidate_simulation, metric) - _metric_value(current_simulation, metric)
                 if gain <= 1e-6:
                     continue
                 candidate = {
                     "assignments": mutated,
                     "simulation": candidate_simulation,
                     "gain": gain,
+                    "metric": metric,
                     "segment_id": segment_id,
                     "room_id": room_id,
                     "from_combination_id": current_combo["combination_id"],
@@ -482,15 +515,17 @@ def _apply_free_secondary_improvements(
         "scope": {
             "facility_id": "factory",
             "product_id": "battle_record",
+            "additional_facilities": ["recycle_station"],
             "drone_target_rooms": "skipped",
         },
         "skipped_drone_target_rooms": [
             {"segment_id": segment_id, "room_id": room_id}
             for segment_id, room_id in sorted(drone_rooms)
         ],
-        "policy": "preserve_or_improve_orundum_lmd_shard_and_gold_then_maximize_battle_record_exp",
+        "policy": "preserve_other_outputs_then_improve_experience_and_recycle_materials",
         "improvement_count": len(improvements),
-        "battle_record_exp_gain": sum(float(item["gain"]) for item in improvements),
+        "battle_record_exp_gain": sum(float(item["gain"]) for item in improvements if item["metric"] == "battle_record_exp"),
+        "recycle_material_gain": sum(float(item["gain"]) for item in improvements if item["metric"] == "recycle_material"),
         "improvements": improvements,
         "remaining_dominated_empty_slots": [],
     }
@@ -823,6 +858,67 @@ def _apply_opportunity_cost_improvements(
         ],
     }
 
+
+def _apply_support_relocations(context, library, assignments, simulation, drone_allocations, drone_inventory, drone_waste):
+    """Move a companion and replace its productive crew in a single mutation."""
+    current = [dict(item) for item in assignments]
+    state = simulation
+    candidates = support_candidates(context)
+    companions = set().union(*candidates.values())
+    changes = []
+    for source in list(current):
+        segment_id, source_id = source["segment_id"], source["room_id"]
+        source_room = library["rooms"][source_id]
+        if source_room["room"]["facility_id"] not in {"factory", "trading_post", "control_center", "power_plant"}:
+            continue
+        lookup = _combo_lookup(library)
+        selected = next(item for item in current if item["segment_id"] == segment_id and item["room_id"] == source_id)
+        original = lookup[(source_id, selected["combination_id"])]
+        for name in sorted({op["name"] for op in original["operators"]} & companions):
+            best = None
+            source_alternatives = sorted(
+                (combo for combo in source_room["combinations"] if name not in {op["name"] for op in combo["operators"]}),
+                key=lambda combo: -float(combo["proxy_score_per_hour"]),
+            )[:16]
+            for target in list(current):
+                target_id = target["room_id"]
+                target_result = library["rooms"][target_id]
+                room = target_result["room"]
+                if target["segment_id"] != segment_id or name not in candidates.get(room["facility_id"], set()):
+                    continue
+                old_target = _combo_lookup(library)[(target_id, target["combination_id"])]
+                if len(old_target["operators"]) >= room["capacity"]:
+                    continue
+                roster = {op["name"]: op for op in context_roster(context)}
+                crew = [*old_target["operators"], roster[name]]
+                generated = build_room_combinations({**context, "roster": crew, "_support_candidates": candidates}, room, top_k=32, allow_partial=True)
+                new_target = next((combo for combo in generated["combinations"] if {op["name"] for op in combo["operators"]} == {op["name"] for op in crew}), None)
+                if new_target is None:
+                    continue
+                if new_target["combination_id"] not in {combo["combination_id"] for combo in target_result["combinations"]}:
+                    target_result["combinations"].append(new_target)
+                    target_result["kept_count"] = len(target_result["combinations"])
+                for alternative in source_alternatives:
+                    mutated = _replace_assignment(current, segment_id, source_id, alternative["combination_id"])
+                    mutated = _replace_assignment(mutated, segment_id, target_id, new_target["combination_id"])
+                    if not _assignments_respect_exclusivity(context, library, mutated):
+                        continue
+                    proposed = simulate_assignment(context, library, mutated, drone_allocations, drone_inventory, drone_waste)
+                    if _simulation_constraint_violations(context, proposed) or not _efficiency_better(state, proposed):
+                        continue
+                    if best is None or _efficiency_better(best["simulation"], proposed):
+                        best = {"assignments": mutated, "simulation": proposed, "segment_id": segment_id,
+                                "operator": name, "from_room": source_id, "to_room": target_id,
+                                "source_replacement": [op["name"] for op in alternative["operators"]],
+                                "actual_objective_gain": proposed["actual_objective_score"] - state["actual_objective_score"]}
+            if best:
+                current, state = best.pop("assignments"), best.pop("simulation")
+                changes.append(best)
+                break
+    return current, state, {"checked": True, "policy": "joint_companion_move_and_productive_crew_replacement",
+                            "source_candidate_limit": 16, "changes": changes,
+                            "global_optimality_proven": False}
+
 def _candidate_plan(
     context: dict[str, Any],
     library: dict[str, Any],
@@ -891,7 +987,7 @@ def _candidate_plan(
             "comparison": {},
             "deviations": [],
         },
-        "facility_configuration": context.get("facility_configuration"),
+        "facility_configuration": {**(context.get("facility_configuration") or {}), "rooms": rooms},
         "operation_nodes": context.get("operation_nodes") or [],
         "segments": plan_segments,
         "recovery_plan": {
@@ -953,6 +1049,9 @@ def solve_hybrid(
         allow_partial=False,
     )
     expansion_trace: list[dict[str, Any]] = []
+    library_parameters = library.get("parameters") or {}
+    allow_partial = bool(library_parameters.get("allow_partial", False))
+    minimum_staffed = dict(library_parameters.get("minimum_staffed_slots_by_facility") or {})
     current_top_k = int((library.get("parameters") or {}).get("top_k_per_room", top_k))
     current_pool = int((library.get("parameters") or {}).get("operator_pool_size", operator_pool_size))
     previous_signature: tuple[tuple[str, int], ...] | None = None
@@ -989,7 +1088,8 @@ def solve_hybrid(
             context,
             top_k=current_top_k,
             operator_pool_size=current_pool,
-            allow_partial=False,
+            allow_partial=allow_partial,
+            minimum_staffed_slots_by_facility=minimum_staffed,
         )
     no_good: list[list[int]] = []
     solutions: list[dict[str, Any]] = []
@@ -1218,6 +1318,12 @@ def solve_hybrid(
         empty_room_counterfactual: dict[str, Any] | None = None
         secondary_postprocess: dict[str, Any] | None = None
         opportunity_postprocess: dict[str, Any] | None = None
+        support_postprocess: dict[str, Any] | None = None
+        if not violations:
+            assignments, simulation, support_postprocess = _apply_support_relocations(
+                context, library, assignments, simulation, drone_allocations, drone_inventory, drone_waste,
+            )
+            violations = _simulation_constraint_violations(context, simulation)
         if not violations:
             assignments, simulation, empty_room_counterfactual = _apply_empty_room_counterfactuals(
                 context, library, assignments, simulation,
@@ -1256,6 +1362,7 @@ def solve_hybrid(
             "empty_room_counterfactual": empty_room_counterfactual,
             "secondary_output_postprocess": secondary_postprocess,
             "opportunity_cost_postprocess": opportunity_postprocess,
+            "support_relocation_postprocess": support_postprocess,
         }
         if violations:
             rejected_after_simulation.append({
@@ -1290,7 +1397,8 @@ def solve_hybrid(
                     context,
                     top_k=next_top_k,
                     operator_pool_size=next_pool,
-                    allow_partial=False,
+                    allow_partial=allow_partial,
+                    minimum_staffed_slots_by_facility=minimum_staffed,
                 )
                 try:
                     return solve_hybrid(

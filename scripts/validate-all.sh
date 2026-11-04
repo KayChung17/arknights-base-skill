@@ -246,11 +246,11 @@ import json
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
-from export_schedule_template import validate_exported_schedule
+from export_schedule_template import validate_maa_schedule
 
 schedule = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
 result = json.loads(Path(sys.argv[3]).read_text(encoding="utf-8"))
-assert validate_exported_schedule(schedule) == []
+assert validate_maa_schedule(schedule) == []
 selected = result.get("selected") or {}
 solver_result = selected.get("solver_result") or result
 secondary = (((solver_result.get("selected_solution") or {}).get("secondary_output_postprocess")) or {})

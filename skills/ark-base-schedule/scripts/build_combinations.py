@@ -10,8 +10,10 @@ operator exclusivity and work-hour constraints.
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import itertools
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +34,19 @@ from optimizer_common import (
     warehouse_capacity,
     write_json,
 )
+
+
+def _build_product_result(args: tuple[dict[str, Any], dict[str, Any], int, int, bool, int]) -> dict[str, Any]:
+    """Process-pool entrypoint for independent room/product enumeration."""
+    context, room, top_k, operator_pool_size, allow_partial, minimum_staffed = args
+    return build_room_combinations(
+        context,
+        room,
+        top_k=top_k,
+        operator_pool_size=operator_pool_size,
+        allow_partial=allow_partial,
+        minimum_staffed_slots=minimum_staffed,
+    )
 
 SYNERGY_BUNDLE_PATH = Path(__file__).resolve().parents[1] / "assets" / "synergy-bundles.json"
 
@@ -90,7 +105,11 @@ def _compute_efficiency(
     reception_room_level: int = 3,
     facility_level_sum: int = 0,
 ) -> dict[str, Any]:
-    if facility not in {"trading_post", "factory", "power_plant", "control_center"}:
+    if facility in {"workshop", "training_room", "dormitory"}:
+        from dormitory_planner import dormitory_base_recovery
+        rate = -dormitory_base_recovery(facility_level) if facility == "dormitory" else 0.0
+        return {"paper_bonus_pct": 0.0, "morale_cost_rates": {op["name"]: rate for op in operators}, "warnings": []}
+    if facility not in {"trading_post", "factory", "power_plant", "control_center", "recycle_station"}:
         return {"error": f"calculator_unsupported:{facility}", "warnings": []}
     assigned = [dict(op, assigned_facility=facility) for op in operators]
     calculator = EfficiencyCalculator(
@@ -130,7 +149,7 @@ def recompute_combo_with_global_operators(
     right_levels = base_state.get("right_side_levels") or {}
     dormitory_levels = list(base_state.get("dormitory_levels") or [1, 1, 1, 1])
     facility_level_sum = (
-        sum(int(value.get("level", 0) or 0) for value in rooms.values())
+        sum(int(value.get("level", 0) or 0) for value in rooms.values() if value["facility_id"] not in {"workshop", "training_room", "dormitory"})
         + sum(int(value or 0) for value in dormitory_levels)
         + sum(int(value or 0) for value in right_levels.values())
     )
@@ -152,7 +171,7 @@ def recompute_combo_with_global_operators(
     )
     result = calculator.compute()
     result["morale_cost_rates"] = calculator.morale_cost_rates()
-    metrics, fixed = _metrics_per_hour(room, result, operators)
+    metrics, fixed = _metrics_per_hour(room, result, operators, context)
     return {
         **combo,
         "metrics_per_hour": metrics,
@@ -190,9 +209,18 @@ def _metrics_per_hour(
     room: dict[str, Any],
     result: dict[str, Any],
     operators: list[dict[str, Any]],
+    context: dict[str, Any] | None = None,
 ) -> tuple[dict[str, float], dict[str, float]]:
     facility = room["facility_id"]
     product = room["product_id"]
+    if facility in {"workshop", "training_room", "dormitory"}:
+        return {}, {"fixed_lmd_per_trigger": 0.0}
+    if facility == "recycle_station":
+        from recycle_model import boost_timeline, recycle_metrics
+        fraction = 0.0
+        if context:
+            fraction = sum(event["boost_hours"] for event in boost_timeline(context)["events"].values()) / 24.0
+        return recycle_metrics(result, boost_fraction=fraction), {"fixed_lmd_per_trigger": 0.0}
     if not operators and facility in {"factory", "trading_post", "power_plant", "control_center"}:
         return {}, {"fixed_lmd_per_trigger": 0.0}
     # Room libraries score the standard 8-hour segment. The simulator
@@ -344,7 +372,7 @@ def build_room_combinations(
     base_state = context.get("base_state") or {}
     right_levels = base_state.get("right_side_levels") or {}
     facility_level_sum = (
-        sum(int(value.get("level", 0) or 0) for value in context_rooms(context).values())
+        sum(int(value.get("level", 0) or 0) for value in context_rooms(context).values() if value["facility_id"] not in {"workshop", "training_room", "dormitory"})
         + sum(int(value or 0) for value in dormitory_levels)
         + sum(int(value or 0) for value in right_levels.values())
     )
@@ -363,6 +391,13 @@ def build_room_combinations(
     individual_records.sort(key=lambda item: (-float(item["score"]), item["operator"]["name"]))
     index = operator_index()
     bundle_preserved_names: set[str] = set()
+    if facility == "recycle_station":
+        from support_slots import support_candidates
+        bundle_preserved_names.update(support_candidates(context)["recycle_station"])
+        bundle_preserved_names.update(
+            op["name"] for op in eligible
+            if select_available_skills(index.get(op["name"], {}), facility, int(op["elite"]), product, int(op.get("level", 1)))
+        )
     for bundle in load_synergy_bundles():
         spec = _bundle_facility_spec(bundle, facility)
         required = _bundle_operator_names(bundle, facility)
@@ -371,6 +406,14 @@ def build_room_combinations(
             name = str(item["operator"].get("name") or "")
             if name in required or (group and group in set(index.get(name, {}).get("groups") or [])):
                 bundle_preserved_names.add(name)
+    # Fixed reception-room/office workers are unavailable to production rooms
+    # in their corresponding segment. Preserve them in the room pool so the
+    # diversity pass can retain combinations that explicitly exclude them.
+    for entry in (context.get("right_side_schedule") or []):
+        if isinstance(entry, dict):
+            for names in entry.values():
+                if isinstance(names, list):
+                    bundle_preserved_names.update(str(name) for name in names if name)
     if capacity == 1:
         # Single-slot rooms are cheap to enumerate; retain every verified
         # operator so special-order workers such as Proviso/Closure are never
@@ -413,7 +456,13 @@ def build_room_combinations(
         pool = [item["operator"] for item in pool_records]
 
     support_facilities = {"power_plant", "office", "dormitory"}
-    if allow_partial:
+    if facility == "dormitory":
+        # One explicit companion per dormitory in the MILP; the bed planner
+        # jointly fills the other seats with recovering operators.
+        sizes = list(range(min(capacity, len(pool)) + 1)) if context.get("_support_candidates") else ([0, 1] if pool else [0])
+    elif facility in {"recycle_station", "workshop", "training_room"}:
+        sizes = list(range(min(capacity, len(pool)) + 1))
+    elif allow_partial:
         maximum = min(capacity, len(pool))
         # Production and support facilities continue their base function while
         # unstaffed. Keep the zero-staff option so the global model can trade
@@ -433,6 +482,10 @@ def build_room_combinations(
             enumerated += 1
             selected = [dict(op) for op in selected_tuple]
             selected_names = {str(op.get("name") or "") for op in selected}
+            if facility == "training_room" and size > 1 and not any(
+                op["name"] in room.get("trainee_names", []) and int(op["elite"]) >= 2 for op in selected
+            ):
+                continue
             if (
                 facility == "trading_post"
                 and product == "lmd_order"
@@ -445,7 +498,7 @@ def build_room_combinations(
                 training_room_level, reception_room_level,
                 facility_level_sum,
             )
-            metrics, fixed = _metrics_per_hour(room, result, selected)
+            metrics, fixed = _metrics_per_hour(room, result, selected, context)
             effect_resolution = _effect_resolution(facility, product, selected, result)
             score = metric_score(metrics, objective_profile(context))
             score += fixed["fixed_lmd_per_trigger"] * objective_profile(context).get("fixed_lmd", 0)
@@ -502,6 +555,7 @@ def build_room_combinations(
     combinations.sort(
         key=lambda item: (
             -float(item["proxy_score_per_hour"]),
+            -float(item["metrics_per_hour"].get("recycle_material", 0.0)) if facility == "recycle_station" else 0.0,
             tuple(op["name"] for op in item["operators"]),
         )
     )
@@ -591,6 +645,27 @@ def build_room_combinations(
         # core operator from becoming mandatory in every retained candidate.
         for name in pool_names:
             add_item(next((item for item in combinations if name not in {op["name"] for op in item["operators"]}), None))
+        # A room candidate can be filtered by several fixed right-side workers
+        # in the same shift. Retain a combination excluding the complete
+        # fixed-worker union so each shift keeps at least one mutually
+        # compatible option after operator-exclusivity is applied.
+        fixed_names = {
+            str(name)
+            for entry in (context.get("right_side_schedule") or [])
+            if isinstance(entry, dict)
+            for names in entry.values()
+            if isinstance(names, list)
+            for name in names
+            if name
+        }
+        if fixed_names:
+            add_item(next(
+                (
+                    item for item in combinations
+                    if fixed_names.isdisjoint({op["name"] for op in item["operators"]})
+                ),
+                None,
+            ))
         # Score-range stratification reaches low-overlap alternatives even when
         # many combinations tie on the proxy objective.
         remaining = target - len(kept)
@@ -606,6 +681,61 @@ def build_room_combinations(
                 add_item(item)
                 if len(kept) >= target:
                     break
+
+    # Minimum-occupancy alternatives keep scarce workers available to other
+    # rooms and to rest. They remain mandatory when top-k is very small.
+    minimum_size = min((int(item["staffed_slots"]) for item in combinations), default=0)
+    for item in combinations:
+        if ((minimum_size <= 1 and int(item["staffed_slots"]) == minimum_size)
+                or (facility == "recycle_station" and int(item["staffed_slots"]) <= 1)) and item["combination_id"] not in selected_ids:
+            kept.append(item)
+            selected_ids.add(item["combination_id"])
+
+    # Mandatory compatibility witness is allowed to extend the target count:
+    # truncation must never remove the only candidate that survives a fixed
+    # right-side exclusivity filter.
+    fixed_names = {
+        str(name)
+        for entry in (context.get("right_side_schedule") or [])
+        if isinstance(entry, dict)
+        for names in entry.values()
+        if isinstance(names, list)
+        for name in names
+        if name
+    }
+    if fixed_names:
+        witness = next(
+            (
+                item for item in combinations
+                if fixed_names.isdisjoint({op["name"] for op in item["operators"]})
+            ),
+            None,
+        )
+        if witness is not None and witness["combination_id"] not in selected_ids:
+            kept.append(witness)
+            selected_ids.add(witness["combination_id"])
+    # Keep a witness for each shift's actual fixed set as well; the global
+    # union can be larger than any one shift and may have no disjoint tuple.
+    for entry in (context.get("right_side_schedule") or []):
+        if not isinstance(entry, dict):
+            continue
+        shift_fixed = {
+            str(name)
+            for names in entry.values()
+            if isinstance(names, list)
+            for name in names
+            if name
+        }
+        witness = next(
+            (
+                item for item in combinations
+                if shift_fixed.isdisjoint({op["name"] for op in item["operators"]})
+            ),
+            None,
+        )
+        if witness is not None and witness["combination_id"] not in selected_ids:
+            kept.append(witness)
+            selected_ids.add(witness["combination_id"])
 
     return {
         "room": room,
@@ -630,26 +760,41 @@ def build_library(
     operator_pool_size: int = 14,
     allow_partial: bool = False,
     minimum_staffed_slots_by_facility: dict[str, int] | None = None,
+    parallel_workers: int | None = None,
 ) -> dict[str, Any]:
     minimum_staffed_slots_by_facility = minimum_staffed_slots_by_facility or {}
     room_results: dict[str, Any] = {}
+    tasks: list[tuple[str, dict[str, Any], str]] = []
     for room_id, room in context_rooms(context).items():
         product_options = list(dict.fromkeys(
             str(value)
             for value in (room.get("product_options") or [room.get("product_id")])
             if value
         ))
-        product_results = []
         for product_id in product_options:
-            product_room = dict(room, product_id=product_id)
-            product_results.append(build_room_combinations(
-                context,
-                product_room,
-                top_k=top_k,
-                operator_pool_size=operator_pool_size,
-                allow_partial=allow_partial,
-                minimum_staffed_slots=int(minimum_staffed_slots_by_facility.get(str(room.get("facility_id") or ""), 0)),
-            ))
+            tasks.append((room_id, dict(room, product_id=product_id), product_id))
+    configured_workers = parallel_workers
+    if configured_workers is None:
+        solver = (((context.get("objective") or {}).get("preferences") or {}).get("solver") or {})
+        configured_workers = solver.get("parallel_candidate_workers", 0)
+    worker_count = int(configured_workers or min(4, os.cpu_count() or 1))
+    worker_count = max(1, min(worker_count, len(tasks)))
+    task_args = [
+        (context, room, top_k, operator_pool_size, allow_partial,
+         int(minimum_staffed_slots_by_facility.get(str(room.get("facility_id") or ""), 0)))
+        for _, room, _ in tasks
+    ]
+    if worker_count > 1 and len(task_args) > 1:
+        with concurrent.futures.ProcessPoolExecutor(max_workers=worker_count) as executor:
+            computed = list(executor.map(_build_product_result, task_args))
+    else:
+        computed = [_build_product_result(args) for args in task_args]
+    by_room: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+    for (room_id, _, product_id), result in zip(tasks, computed):
+        by_room.setdefault(room_id, []).append((product_id, result))
+    for room_id, room in context_rooms(context).items():
+        product_options = [product_id for product_id, _ in by_room[room_id]]
+        product_results = [result for _, result in by_room[room_id]]
         if len(product_results) == 1:
             room_results[room_id] = product_results[0]
         else:
@@ -682,6 +827,7 @@ def build_library(
             "operator_pool_size": operator_pool_size,
             "allow_partial": allow_partial,
             "minimum_staffed_slots_by_facility": dict(minimum_staffed_slots_by_facility),
+            "parallel_candidate_workers": worker_count,
         },
         "objective_weights": objective_profile(context),
         "synergy_bundles": load_synergy_bundles(),

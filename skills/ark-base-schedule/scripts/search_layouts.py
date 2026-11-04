@@ -201,6 +201,9 @@ def build_context(
     operator_overrides: dict[str, dict[str, Any]] | None = None,
     right_side_schedule: list[dict[str, list[str]]] | None = None,
     drone_target_products: list[str] | None = None,
+    recycle_station: dict[str, Any] | None = None,
+    training_room_active: bool = False,
+    training_room_trainees: list[str] | None = None,
 ) -> dict[str, Any]:
     profile = normalize_profile(profile)
     right = dict(DEFAULT_RIGHT_SIDE_LEVELS)
@@ -268,6 +271,9 @@ def build_context(
         "battle_record_factories": battle_record_factories,
     }
     context["base_state"] = {
+        "recycle_station": dict(recycle_station or {}),
+        "training_room_active": training_room_active,
+        "training_room_trainees": list(training_room_trainees or []),
         "drone_capacity": float(drone_capacity),
         "initial_drone_stock": initial_stock,
         "drone_capacity_source": "user_input_or_cleared_base_progress",
@@ -341,7 +347,8 @@ def compact_result(
         "resource_balance_deviation": abs(shard_balance) + abs(gold_balance),
         "economic_utility_lmd_per_day": economic_utility_lmd(
             orundum, net_lmd, shard_balance, gold_balance, economic_values
-        ),
+        ) + float((simulation.get("recycle_station") or {}).get("economic_utility_lmd_per_day", 0.0)),
+        "recycle_materials_per_day": float(aggregate.get("recycle_material", 0.0)),
         "orundum_shard_produced": float(aggregate.get("orundum_shard", 0.0)),
         "orundum_shard_consumed": float(aggregate.get("orundum_shard_consumption", 0.0)),
         "pure_gold_produced": float(aggregate.get("pure_gold", 0.0)),
@@ -403,6 +410,10 @@ def search_layouts(
     time_limit: float = 12.0,
     max_proxy_attempts: int = 4,
     mip_rel_gap: float = 0.01,
+    parallel_candidate_workers: int = 0,
+    recycle_station: dict[str, Any] | None = None,
+    training_room_active: bool = False,
+    training_room_trainees: list[str] | None = None,
     profiles: list[str] | None = None,
     lmd_proxy_floor_slack: float = 0.0,
     proxy_shard_consumption_factor: float = 1.0,
@@ -522,8 +533,12 @@ def search_layouts(
                 operator_overrides=operator_overrides,
                 right_side_schedule=right_side_schedule,
                 drone_target_products=drone_target_products,
+                recycle_station=recycle_station,
+                training_room_active=training_room_active,
+                training_room_trainees=training_room_trainees,
             )
             solver_settings = context["objective"]["preferences"]["solver"]
+            solver_settings["parallel_candidate_workers"] = int(parallel_candidate_workers)
             solver_settings["adaptive_candidate_expansion_rounds"] = max(0, int(adaptive_candidate_expansion_rounds))
             solver_settings["adaptive_candidate_expansion_factor"] = max(1.1, float(adaptive_candidate_expansion_factor))
             if adaptive_candidate_max_top_k is not None:
@@ -560,8 +575,22 @@ def search_layouts(
                 screening_time_limit = max(1.0, min(float(time_limit), 4.0))
                 screening_context = copy.deepcopy(context)
                 screening_solver = screening_context["objective"]["preferences"]["solver"]
-                screening_solver["adaptive_candidate_expansion_rounds"] = 0
-                screening_solver["adaptive_rejection_expansion_rounds"] = 0
+                # Screening must establish candidate coverage before ranking a
+                # layout. Keep it bounded for speed, while allowing retries
+                # when fixed right-side workers or cross-room exclusions remove
+                # the initially retained combinations.
+                screening_solver["adaptive_candidate_expansion_rounds"] = max(
+                    1, min(int(adaptive_candidate_expansion_rounds), 2)
+                )
+                screening_solver["adaptive_rejection_expansion_rounds"] = max(
+                    1, min(int(adaptive_rejection_expansion_rounds), 1)
+                )
+                screening_solver["adaptive_candidate_max_top_k"] = max(
+                    screening_top_k * 4, int(top_k)
+                )
+                screening_solver["adaptive_candidate_max_operator_pool_size"] = max(
+                    screening_pool + 8, int(operator_pool_size)
+                )
                 library = build_library(
                     screening_context,
                     top_k=screening_top_k,
